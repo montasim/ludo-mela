@@ -1,7 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { AnimatePresence } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { Game } from '#/components/game/Game'
 import { Setup } from '#/components/game/Setup'
+import { Splash } from '#/components/game/Splash'
 import { newGame, type GameState } from '#/game/engine'
 import { getRules } from '#/game/settings'
 
@@ -21,6 +23,7 @@ function loadSaved(): GameState | null {
 function Home() {
   const [game, setGame] = useState<GameState | null>(null)
   const [saved, setSaved] = useState<GameState | null>(null)
+  const [loading, setLoading] = useState(true)
 
   // localStorage only exists in the browser, so read it after the first render.
   useEffect(() => setSaved(loadSaved()), [])
@@ -28,8 +31,15 @@ function Home() {
     if (game) localStorage.setItem(SAVE_KEY, JSON.stringify(game))
   }, [game])
 
+  const splash = <AnimatePresence>{loading && <Splash onDone={() => setLoading(false)} />}</AnimatePresence>
+
   if (!game)
-    return <Setup onStart={(players) => setGame(newGame(players, getRules()))} onResume={saved ? () => setGame(saved) : undefined} />
+    return (
+      <>
+        {splash}
+        <Setup onStart={(players) => setGame(newGame(players, getRules()))} onResume={saved ? () => setGame(saved) : undefined} />
+      </>
+    )
 
   return (
     <Game

@@ -155,10 +155,10 @@ const DICE_FILES = ['/sfx/dice-roll-1.mp3', '/sfx/dice-roll-2.mp3', '/sfx/dice-r
 const DICE_GAIN = 0.55
 
 // Start downloading right away so the first roll isn't silent; decode once audio is allowed.
-const diceBytes =
-  typeof window === 'undefined'
-    ? null
-    : Promise.all(DICE_FILES.map((f) => fetch(f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f))))))
+/** One download per file, so the loading screen can count them. */
+export const diceDownloads: Promise<ArrayBuffer>[] =
+  typeof window === 'undefined' ? [] : DICE_FILES.map((f) => fetch(f).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(f)))))
+const diceBytes = diceDownloads.length ? Promise.all(diceDownloads) : null
 diceBytes?.catch(() => {}) // a failed download just means the fallback sound plays
 let diceBuffers: Promise<AudioBuffer[]> | null = null
 

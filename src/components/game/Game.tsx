@@ -1,4 +1,4 @@
-import { ChampionIcon, DiceIcon, Home01Icon, PauseIcon, PlayIcon, Refresh01Icon, Timer02Icon } from '@hugeicons/core-free-icons'
+import { ChampionIcon, DiceIcon, Home01Icon, PauseIcon, PlayIcon, Refresh01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -8,12 +8,14 @@ import { Button } from '#/components/ui/button'
 import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '#/components/ui/dialog'
 import { sfx } from '#/art/sounds'
-import { FINISH, YARD, type Color } from '#/game/board'
+import { COLORS, FINISH, YARD, type Color } from '#/game/board'
 import { legalMoves, move, newGame, roll, timeOut, type GameState } from '#/game/engine'
 import { useRules } from '#/game/settings'
 import { Board, STEP, moveDuration } from './Board'
 import { Dice } from './Dice'
 import { HowToPlay } from './HowToPlay'
+import { PlayerPanel } from './PlayerPanel'
+import { Tour, tourPending } from './Tour'
 import { SoundButton } from './SoundControls'
 
 const ROLL_MS = 650
@@ -28,7 +30,9 @@ export function Game({ state, onChange, onExit }: Props) {
   const [busy, setBusy] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [paused, setPaused] = useState(false)
-  const legal = rolling || busy || paused ? [] : legalMoves(state)
+  const [touring, setTouring] = useState(() => state.seq === 0 && tourPending())
+  const halted = paused || touring
+  const legal = rolling || busy || halted ? [] : legalMoves(state)
   const current = state.players[state.turn]
   const rules = useRules()
 
@@ -44,7 +48,7 @@ export function Game({ state, onChange, onExit }: Props) {
   }
 
   const doRoll = () => {
-    if (rolling || busy || paused || state.phase !== 'roll') return
+    if (rolling || busy || halted || state.phase !== 'roll') return
     clearTimeout(bonusTimer.current)
     setBonus(null)
     setRolling(true)
@@ -63,7 +67,7 @@ export function Game({ state, onChange, onExit }: Props) {
   }
 
   const pick = (token: number) => {
-    if (busy || rolling || paused || !legalMoves(state).includes(token)) return
+    if (busy || rolling || halted || !legalMoves(state).includes(token)) return
     const next = move(state, token)
     const m = next.lastMove!
     const steps = m.from === YARD ? 1 : m.to - m.from
@@ -101,13 +105,13 @@ export function Game({ state, onChange, onExit }: Props) {
 
   // Auto-move when every legal choice leads to the same result (e.g. one movable token).
   useEffect(() => {
-    if (busy || rolling || paused || state.phase !== 'move') return
+    if (busy || rolling || halted || state.phase !== 'move') return
     const moves = legalMoves(state)
     const spots = new Set(moves.map((i) => state.tokens[current.color][i]))
     if (spots.size !== 1) return
     const id = setTimeout(() => pick(moves[0]), 450)
     return () => clearTimeout(id)
-  }, [state.seq, busy, rolling, paused]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.seq, busy, rolling, halted]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
@@ -116,7 +120,7 @@ export function Game({ state, onChange, onExit }: Props) {
   // someone has rolled: a fresh game (seq 0, nothing played yet) waits as long as the players like.
   const [left, setLeft] = useState(TURN_SECONDS)
   const started = state.seq > 0
-  const ticking = started && state.phase !== 'over' && !paused && !busy && !rolling
+  const ticking = started && state.phase !== 'over' && !halted && !busy && !rolling
   useEffect(() => setLeft(TURN_SECONDS), [state.seq])
   useEffect(() => {
     if (!ticking) return
@@ -162,18 +166,21 @@ export function Game({ state, onChange, onExit }: Props) {
         key={current.color}
         value={state.dice}
         rolling={rolling}
-        canRoll={state.phase === 'roll' && !busy && !rolling && !paused}
+        canRoll={state.phase === 'roll' && !busy && !rolling && !halted}
         onRoll={doRoll}
         label={current.name}
       />
     )
 
-  const hint = rolling ? 'Rolling…' : state.phase === 'roll' ? 'Tap the dice to roll' : state.phase === 'move' ? 'Pick a glowing token' : ''
+  /** Top row: the two top yards; bottom row: the two bottom yards, each on its own side of the board. */
+  const rows: Color[][] = [[COLORS[0], COLORS[1]], [COLORS[3], COLORS[2]]]
+
+  const hint = rolling ? 'Rolling…' : state.phase === 'roll' ? 'Tap the dice' : state.phase === 'move' ? 'Pick a token' : ''
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[860px] flex-col gap-3 px-3 py-3">
       <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
-        <Button variant="chunky" size="round" onClick={() => setPaused(true)} aria-label="Pause game">
+        <Button data-tour="pause" variant="chunky" size="round" onClick={() => setPaused(true)} aria-label="Pause game">
           <HugeiconsIcon icon={PauseIcon} />
         </Button>
         <h1 className="text-center font-display text-2xl text-foreground [text-shadow:0_2px_0_#e4d0ad]">Ludo Mela</h1>
@@ -183,66 +190,75 @@ export function Game({ state, onChange, onExit }: Props) {
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col justify-center gap-3 pb-2">
-      {/* Board as big as the screen allows: full width on phones, capped by height on wide screens. */}
-      <div className="relative mx-auto w-full max-w-[calc(100dvh-9.5rem)]">
-        <Board state={state} movable={legal} onPick={pick} dice={dice} />
-        <AnimatePresence>
-          {toast && (
-            <motion.div
-              key={toast.id}
-              initial={{ opacity: 0, y: 10, scale: 0.9 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="pointer-events-none absolute inset-x-0 top-1/2 z-50 mx-auto w-fit max-w-[85%] -translate-y-1/2 rounded-full bg-foreground/90 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg"
-            >
-              {toast.text}
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <AnimatePresence>
-          {bonus && (
-            <motion.div
-              key={bonus.id}
-              role="status"
-              initial={{ opacity: 0, scale: 0.4, rotate: -8 }}
-              animate={{ opacity: 1, scale: 1, rotate: 0 }}
-              exit={{ opacity: 0, scale: 1.15 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 18 }}
-              className="pointer-events-none absolute inset-x-0 top-1/2 z-50 mx-auto -mt-12 w-fit rounded-3xl border-4 border-white px-6 py-3 text-center shadow-[0_16px_40px_-12px_rgba(46,31,22,0.5)]"
-              style={{ background: PALETTE[bonus.color].base, color: PALETTE[bonus.color].ink }}
-            >
-              <div className="flex items-center justify-center gap-2 font-display text-3xl">
-                <HugeiconsIcon icon={DiceIcon} size={30} /> Roll again!
-              </div>
-              <div className="text-sm font-bold opacity-95">{bonus.reason}</div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      <p className="mx-auto w-fit rounded-full border-2 border-[#ecdcc0] bg-white px-4 py-1.5 text-center text-sm font-semibold text-muted-foreground shadow-[0_3px_0_#e0caa5] empty:hidden" aria-live="polite">
-        {state.phase !== 'over' && (
-          <>
-            <strong style={{ color: PALETTE[current.color].dark }}>{current.name}</strong>: {hint}
-            {started && (
-            <span
-              className={cn(
-                'ml-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 align-middle text-xs font-bold tabular-nums',
-                left <= 10 ? 'animate-pulse bg-[#fbe0e2] text-[#9b1f2b]' : 'bg-secondary text-muted-foreground',
-              )}
-              aria-hidden
-            >
-              <HugeiconsIcon icon={Timer02Icon} size={13} />
-              {left}s
-            </span>
+      <div className="flex flex-1 flex-col justify-center gap-2 pb-2">
+        {/* Board as big as the screen allows: full width on phones, capped by height on wide screens. */}
+        <div className="mx-auto flex w-full max-w-[calc(100dvh-14rem)] flex-col gap-2">
+          {rows.map((row, r) => (
+            <div key={r} className={cn('grid grid-cols-2 gap-2 px-1', r === 1 && 'order-last')}>
+              {row.map((c, k) => {
+                const seat = state.players.findIndex((p) => p.color === c)
+                if (seat < 0) return <div key={c} className="h-12" />
+                const isTurn = c === current.color && state.phase !== 'over'
+                return (
+                  <PlayerPanel
+                    key={c}
+                    color={c}
+                    name={state.players[seat].name}
+                    seat={seat + 1}
+                    place={state.winners.indexOf(c) + 1 || null}
+                    isTurn={isTurn}
+                    side={k === 0 ? 'left' : 'right'}
+                    dice={isTurn ? dice : null}
+                    hint={hint}
+                    clock={started ? left / TURN_SECONDS : null}
+                  />
+                )
+              })}
+            </div>
+          ))}
+          <div className="relative">
+          <Board state={state} movable={legal} onPick={pick} />
+          <AnimatePresence>
+            {toast && (
+              <motion.div
+                key={toast.id}
+                initial={{ opacity: 0, y: 10, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                className="pointer-events-none absolute inset-x-0 top-1/2 z-50 mx-auto w-fit max-w-[85%] -translate-y-1/2 rounded-full bg-foreground/90 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg"
+              >
+                {toast.text}
+              </motion.div>
             )}
-            {started && left <= 10 && <span className="sr-only">10 seconds left</span>}
-          </>
-        )}
-      </p>
+          </AnimatePresence>
+          <AnimatePresence>
+            {bonus && (
+              <motion.div
+                key={bonus.id}
+                role="status"
+                initial={{ opacity: 0, scale: 0.4, rotate: -8 }}
+                animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                exit={{ opacity: 0, scale: 1.15 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 18 }}
+                className="pointer-events-none absolute inset-x-0 top-1/2 z-50 mx-auto -mt-12 w-fit rounded-3xl border-4 border-white px-6 py-3 text-center shadow-[0_16px_40px_-12px_rgba(46,31,22,0.5)]"
+                style={{ background: PALETTE[bonus.color].base, color: PALETTE[bonus.color].ink }}
+              >
+                <div className="flex items-center justify-center gap-2 font-display text-3xl">
+                  <HugeiconsIcon icon={DiceIcon} size={30} /> Roll again!
+                </div>
+                <div className="text-sm font-bold opacity-95">{bonus.reason}</div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          </div>
+        </div>
+        <p className="sr-only" aria-live="polite">
+          {state.phase !== 'over' && `${current.name}: ${hint}`}
+          {started && left <= 10 && ' 10 seconds left'}
+        </p>
       </div>
 
+      {touring && <Tour color={current.color} arrows={!!state.rules?.arrows} onClose={() => setTouring(false)} />}
       <PauseDialog
         open={paused && state.phase !== 'over'}
         onResume={() => setPaused(false)}

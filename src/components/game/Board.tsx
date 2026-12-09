@@ -1,8 +1,7 @@
 import { BoxingGlove01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/react'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Avatar } from '#/art/Avatar'
+import { useLayoutEffect, useRef } from 'react'
 import { BoardArt } from '#/art/BoardArt'
 import { BoardFrame } from '#/art/BoardFrame'
 import { PALETTE } from '#/art/palette'
@@ -108,7 +107,7 @@ function Token({ color, index, pos, stack, movable, delay, onPick }: TokenProps)
 }
 
 /** `dice` is shown in the middle of the current player's yard. */
-type BoardProps = { state: GameState; movable: number[]; onPick: (token: number) => void; dice: ReactNode }
+type BoardProps = { state: GameState; movable: number[]; onPick: (token: number) => void }
 
 /**
  * Ghost tokens on the squares each movable token would land on, so the player can choose knowingly.
@@ -154,68 +153,26 @@ function LandingMarkers({ state, movable, onPick }: Omit<BoardProps, 'dice'>) {
   })
 }
 
-const ORDINAL = ['', '1st', '2nd', '3rd', '4th']
+type YardProps = { color: Color; inGame: boolean; isTurn: boolean }
 
-type YardProps = { color: Color; name: string | null; seat: number; place: number | null; isTurn: boolean; dice: ReactNode }
-
-/** Player name on the yard's outer border, a glow on whose turn it is, and the dice in the middle. */
-function Yard({ color, name, seat, place, isTurn, dice }: YardProps) {
+/** A glow around the yard whose turn it is; seats not in this game fade out. */
+function Yard({ color, inGame, isTurn }: YardProps) {
   const [r, c] = YARD_ORIGIN[color]
   const p = PALETTE[color]
-  const box = (x: number, y: number, w: number, h: number) => ({
-    left: `${(x / 15) * 100}%`,
-    top: `${(y / 15) * 100}%`,
-    width: `${(w / 15) * 100}%`,
-    height: `${(h / 15) * 100}%`,
-  })
-
-  // Seat not in this game: fade the yard out.
-  if (!name) return <div className="pointer-events-none absolute rounded-[4.5%] bg-[#fffcf7]/65" style={box(c + 0.12, r + 0.12, 5.76, 5.76)} />
-
-  const bandY = r === 0 ? r + 0.12 : r + 4.9 // outer edge: top band for top yards, bottom band for bottom yards
+  const box = { left: `${((c + 0.12) / 15) * 100}%`, top: `${((r + 0.12) / 15) * 100}%`, width: `${(5.76 / 15) * 100}%`, height: `${(5.76 / 15) * 100}%` }
+  if (!inGame) return <div className="pointer-events-none absolute rounded-[4.5%] bg-[#fffcf7]/65" style={box} />
+  if (!isTurn) return null
   return (
-    <>
-      {isTurn && (
-        <motion.div
-          className="pointer-events-none absolute rounded-[12%]"
-          style={box(c + 0.12, r + 0.12, 5.76, 5.76)}
-          animate={{ boxShadow: [`0 0 0 0.5cqw ${p.base}`, `0 0 0 1.8cqw ${p.base}55`, `0 0 0 0.5cqw ${p.base}`] }}
-          transition={{ duration: 1.4, repeat: Infinity }}
-        />
-      )}
-      <div
-        className="pointer-events-none absolute flex items-center justify-center gap-[1.2cqw] px-[1cqw] font-bold"
-        style={{ ...box(c + 0.12, bandY, 5.76, 0.98), fontSize: '3.1cqw', color: p.ink }}
-      >
-        <span className="aspect-square h-[78%] shrink-0 rounded-full bg-white/90 p-[2%]">
-          <Avatar color={color} seat={seat} />
-        </span>
-        <span className="truncate">{name}</span>
-        {place && (
-          <span className="shrink-0 rounded-full bg-white px-[1.2cqw] leading-tight" style={{ color: p.dark }}>
-            {ORDINAL[place]}
-          </span>
-        )}
-      </div>
-      <AnimatePresence>
-        {dice && (
-          <motion.div
-            className="absolute z-30"
-            style={box(c + 3 - 0.8, r + 3 - 0.8, 1.6, 1.6)}
-            initial={{ scale: 0, rotate: -90 }}
-            animate={{ scale: 1, rotate: 0 }}
-            exit={{ scale: 0, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-          >
-            {dice}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
+    <motion.div
+      className="pointer-events-none absolute rounded-[12%]"
+      style={box}
+      animate={{ boxShadow: [`0 0 0 0.5cqw ${p.base}`, `0 0 0 1.8cqw ${p.base}55`, `0 0 0 0.5cqw ${p.base}`] }}
+      transition={{ duration: 1.4, repeat: Infinity }}
+    />
   )
 }
 
-export function Board({ state, movable, onPick, dice }: BoardProps) {
+export function Board({ state, movable, onPick }: BoardProps) {
   const active = state.players.map((p) => p.color)
   const turnColor = state.players[state.turn].color
   const m = state.lastMove
@@ -235,22 +192,10 @@ export function Board({ state, movable, onPick, dice }: BoardProps) {
   return (
     // @container lets text inside scale with the board (cqw units), so it fits on any screen.
     <BoardFrame>
-    <div className="@container relative aspect-square w-full overflow-visible rounded-xl">
+    <div data-tour="board" className="@container relative aspect-square w-full overflow-visible rounded-xl">
       <BoardArt arrows={!!state.rules?.arrows} />
       {COLORS.map((c) => {
-        const player = state.players.find((p) => p.color === c)
-        const place = state.winners.indexOf(c) + 1
-        return (
-          <Yard
-            key={c}
-            color={c}
-            name={player?.name ?? null}
-            seat={state.players.findIndex((p) => p.color === c) + 1}
-            place={place || null}
-            isTurn={c === turnColor && state.phase !== 'over'}
-            dice={c === turnColor ? dice : null}
-          />
-        )
+        return <Yard key={c} color={c} inGame={active.includes(c)} isTurn={c === turnColor && state.phase !== 'over'} />
       })}
       <AnimatePresence>{movable.length > 0 && <LandingMarkers state={state} movable={movable} onPick={onPick} />}</AnimatePresence>
       {tokens.map((t) => {

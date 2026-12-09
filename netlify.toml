@@ -1,0 +1,8 @@
+[build]
+  command = "pnpm build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+  # Nitro builds the server as a Netlify function (into .netlify/functions-internal)
+  NITRO_PRESET = "netlify"

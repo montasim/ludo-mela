@@ -1,0 +1,125 @@
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@500;700;800&display=swap');
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+:root {
+  --background: #fbf6ee;
+  --foreground: #2e1f16;
+  --card: #ffffff;
+  --card-foreground: #2e1f16;
+  --popover: #ffffff;
+  --popover-foreground: #2e1f16;
+  --primary: #2e1f16;
+  --primary-foreground: #fbf6ee;
+  --secondary: #f3e9da;
+  --secondary-foreground: #2e1f16;
+  --muted: #f3e9da;
+  --muted-foreground: #7a5d42;
+  --accent: #f3e9da;
+  --accent-foreground: #2e1f16;
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: #e9dcc6;
+  --input: #e9dcc6;
+  --ring: #d4a23a;
+  --gold: #d4a23a;
+  --radius: 0.9rem;
+}
+
+@theme inline {
+  --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Fredoka', 'Nunito', ui-rounded, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-gold: var(--gold);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    /* warm tan scrollbars to match the chunky buttons */
+    scrollbar-width: thin;
+    scrollbar-color: #dcc6a0 transparent;
+  }
+  /* Safari ignores scrollbar-color; style its scrollbars the same way */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: #dcc6a0 padding-box;
+  }
+  html,
+  body {
+    min-height: 100%;
+  }
+  body {
+    margin: 0;
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    background-color: var(--background);
+    /* quiet backdrop: one warm glow from the top and a faint dot grid */
+    background-image:
+      radial-gradient(ellipse 120% 60% at 50% -10%, rgba(212, 162, 58, 0.16), transparent 70%),
+      radial-gradient(rgba(46, 31, 22, 0.05) 1.2px, transparent 1.2px);
+    background-size: auto, 22px 22px;
+    background-attachment: fixed;
+  }
+}
+
+/* ---- Game UI pieces ---- */
+
+/* White panel with a thick cream border and a raised lip, like a game menu card. */
+@utility game-panel {
+  background: #ffffff;
+  border: 3px solid #f0e3cc;
+  border-radius: 1.75rem;
+  box-shadow:
+    0 6px 0 #e4d0ad,
+    0 22px 32px -22px rgba(46, 31, 22, 0.45);
+}
+
+/* Dark striped title tab (same diagonal stripes as the board rim). */
+@utility ribbon {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 1.15rem;
+  border-radius: 9999px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.4;
+  color: #fbf6ee;
+  white-space: nowrap;
+  background: repeating-linear-gradient(135deg, #34231a 0 8px, #43301f 8px 16px);
+  box-shadow:
+    0 3px 0 #120a05,
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}

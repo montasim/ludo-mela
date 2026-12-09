@@ -30,6 +30,12 @@ Requires Node 24.
 | `src/art/` | **All illustrations** — board, tokens, dice faces, avatars, colors. Replace these with your own art |
 | `public/` | PWA manifest, service worker, app icons |
 
+## Screens
+
+- A loading screen while fonts and sounds download.
+- A short guided tour on the first game on each device (it can be skipped).
+- Each player sits above or below the board, with the dice next to whoever is playing and the turn clock as a ring around their avatar.
+
 ## Rules
 
 - Roll a 6 to bring a token out.

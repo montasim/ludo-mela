@@ -2,6 +2,8 @@
 
 Ludo for 2–4 players, pass-the-phone on one device. Installable as a PWA. Online play (Firebase) comes later.
 
+**Play it: https://ludo-mela.netlify.app**
+
 ## Run
 
 ```powershell

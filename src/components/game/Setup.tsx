@@ -74,7 +74,7 @@ export function Setup({ onStart, onResume }: Props) {
           {seats.map((c) => (
             <motion.li key={c} layout initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} className="flex items-center gap-3">
               <span className="size-11 shrink-0 drop-shadow-[0_2px_0_rgba(0,0,0,0.12)]">
-                <Avatar color={c} name={nameOf(c) || PALETTE[c].label} />
+                <Avatar color={c} seat={seats.indexOf(c) + 1} />
               </span>
               <label className="sr-only" htmlFor={`name-${c}`}>
                 {PALETTE[c].label} player name

@@ -156,10 +156,10 @@ function LandingMarkers({ state, movable, onPick }: Omit<BoardProps, 'dice'>) {
 
 const ORDINAL = ['', '1st', '2nd', '3rd', '4th']
 
-type YardProps = { color: Color; name: string | null; place: number | null; isTurn: boolean; dice: ReactNode }
+type YardProps = { color: Color; name: string | null; seat: number; place: number | null; isTurn: boolean; dice: ReactNode }
 
 /** Player name on the yard's outer border, a glow on whose turn it is, and the dice in the middle. */
-function Yard({ color, name, place, isTurn, dice }: YardProps) {
+function Yard({ color, name, seat, place, isTurn, dice }: YardProps) {
   const [r, c] = YARD_ORIGIN[color]
   const p = PALETTE[color]
   const box = (x: number, y: number, w: number, h: number) => ({
@@ -188,7 +188,7 @@ function Yard({ color, name, place, isTurn, dice }: YardProps) {
         style={{ ...box(c + 0.12, bandY, 5.76, 0.98), fontSize: '3.1cqw', color: p.ink }}
       >
         <span className="aspect-square h-[78%] shrink-0 rounded-full bg-white/90 p-[2%]">
-          <Avatar color={color} name={name} />
+          <Avatar color={color} seat={seat} />
         </span>
         <span className="truncate">{name}</span>
         {place && (
@@ -245,6 +245,7 @@ export function Board({ state, movable, onPick, dice }: BoardProps) {
             key={c}
             color={c}
             name={player?.name ?? null}
+            seat={state.players.findIndex((p) => p.color === c) + 1}
             place={place || null}
             isTurn={c === turnColor && state.phase !== 'over'}
             dice={c === turnColor ? dice : null}

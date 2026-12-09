@@ -318,7 +318,7 @@ function WinnerDialog({ state, onAgain, onExit }: { state: GameState; onAgain: (
             >
               <span className="w-5 font-display text-lg">{i + 1}</span>
               <span className="size-8">
-                <Avatar color={c} name={name(c)} />
+                <Avatar color={c} seat={state.players.findIndex((p) => p.color === c) + 1} />
               </span>
               <span className="font-semibold">{name(c)}</span>
             </motion.li>

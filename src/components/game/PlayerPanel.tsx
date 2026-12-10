@@ -18,6 +18,8 @@ type Props = {
   isTurn: boolean
   /** The computer plays this seat: a small robot badge on the avatar. */
   cpu?: boolean
+  /** Online: this player's app is closed or offline. */
+  away?: boolean
   /** Which side of the screen: the avatar sits at the outer edge, the dice next to it. */
   side: 'left' | 'right'
   dice: ReactNode
@@ -29,14 +31,14 @@ type Props = {
 }
 
 /** A player above or below the board: avatar with the turn clock as a ring, name, and the dice on their turn. */
-export function PlayerPanel({ color, name, seat, place, isTurn, cpu, side, dice, hint, bank, clock }: Props) {
+export function PlayerPanel({ color, name, seat, place, isTurn, cpu, away, side, dice, hint, bank, clock }: Props) {
   const p = PALETTE[color]
   const low = clock !== null && clock <= 0.25
   const ring = isTurn ? (low ? '#d93f4c' : p.base) : '#e7d8bf'
   return (
     <div className={cn('flex min-w-0 items-center gap-2', side === 'right' && 'flex-row-reverse text-right')}>
       <motion.div
-        className="relative size-12 shrink-0 rounded-full p-[3px] shadow-[0_3px_0_#e0caa5]"
+        className={cn('relative size-12 shrink-0 rounded-full p-[3px] shadow-[0_3px_0_#e0caa5]', away && 'opacity-45 grayscale')}
         style={{ background: isTurn && clock !== null ? `conic-gradient(${ring} ${clock * 360}deg, #f1e5d0 0)` : ring }}
         animate={isTurn && low ? { scale: [1, 1.06, 1] } : { scale: 1 }}
         transition={isTurn && low ? { duration: 0.8, repeat: Infinity } : undefined}
@@ -75,6 +77,7 @@ export function PlayerPanel({ color, name, seat, place, isTurn, cpu, side, dice,
           {place && <span className="ml-1 rounded-full px-1.5 py-px text-xs text-white" style={{ background: p.base }}>{ORDINAL[place]}</span>}
         </div>
         {isTurn && hint && <div className="text-xs leading-tight font-semibold text-muted-foreground">{hint}</div>}
+        {away && !isTurn && <div className="text-xs leading-tight font-semibold text-muted-foreground">Offline</div>}
         {isTurn && bank && <div className={cn(side === 'right' && 'flex justify-end')}>{bank}</div>}
       </div>
     </div>

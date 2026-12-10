@@ -2,8 +2,8 @@
 // against a Firebase-synced state for online play.
 import { COLORS, FINISH, SAFE, YARD, arrowJump, trackIndex, type Color } from './board'
 
-/** `cpu`: the computer plays this seat. */
-export type Player = { color: Color; name: string; cpu?: boolean }
+/** `cpu`: the computer plays this seat. `uid`: the online player in it. */
+export type Player = { color: Color; name: string; cpu?: boolean; uid?: string }
 
 export type LastMove = {
   color: Color

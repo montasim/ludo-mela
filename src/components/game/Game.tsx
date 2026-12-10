@@ -26,25 +26,50 @@ const PAUSE_MS = 900
 const CPU_MS = 750
 /** Seconds a player has to roll, and again to move. */
 const TURN_SECONDS = 40
+/** Online: extra seconds the host waits before skipping an offline player's turn. */
+const GRACE = 5
 
-type Props = { state: GameState; onChange: (s: GameState) => void; onExit: () => void }
+/** An online game, seen from this phone. */
+export type OnlineInfo = {
+  /** Seats this phone plays: its own, plus the bots on the host's phone. */
+  mine: Color[]
+  /** The host plays the bots and skips players who went offline. */
+  host: boolean
+  /** Players whose app is closed or offline. */
+  away: Color[]
+}
 
-export function Game({ state, onChange, onExit }: Props) {
+type Props = { state: GameState; onChange: (s: GameState) => void; onExit: () => void; online?: OnlineInfo }
+
+export function Game({ state, onChange, onExit, online }: Props) {
   const [rolling, setRolling] = useState(false)
   const [busy, setBusy] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [paused, setPaused] = useState(false)
-  const [touring, setTouring] = useState(() => state.seq === 0 && tourPending())
-  const halted = paused || touring
+  const [touring, setTouring] = useState(() => !online && state.seq === 0 && tourPending())
+  // Online, the game goes on for everyone else while this phone has its menu open.
+  const halted = online ? false : paused || touring
   const current = state.players[state.turn]
+  /** This phone makes the moves for the current player (always, in a pass-the-phone game). */
+  const canControl = (online?.mine ?? COLORS).includes(current.color)
   /** The computer is playing this turn: taps on the dice and tokens are ignored. */
   const cpuTurn = !!current.cpu && state.phase !== 'over'
-  const legal = rolling || busy || halted || cpuTurn ? [] : legalMoves(state)
+  /** A person on this phone is playing this turn. */
+  const humanTurn = canControl && !cpuTurn && state.phase !== 'over'
+  const legal = rolling || busy || halted || !humanTurn ? [] : legalMoves(state)
   const rules = useRules()
 
+  // Every change made on this phone goes through here, so the reactions below know it was local.
+  const localSeq = useRef(-1)
+  const change = (next: GameState) => {
+    localSeq.current = next.seq
+    onChange(next)
+  }
+
   // The Settings switch applies to the game in progress too (and to games saved before it existed).
+  // Online, the room's rules hold for everyone.
   useEffect(() => {
-    if (state.rules?.arrows !== rules.arrows) onChange({ ...state, rules })
+    if (!online && state.rules?.arrows !== rules.arrows) onChange({ ...state, rules })
   }, [rules, state.rules?.arrows]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const wait = (ms: number) => {
@@ -61,47 +86,15 @@ export function Game({ state, onChange, onExit }: Props) {
     sfx.roll()
     setTimeout(() => {
       const value = 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 6)
-      const next = roll(state, value)
       setRolling(false)
-      if (value === 6 && next.turn === state.turn) {
-        sfx.six()
-        showBonus({ id: next.seq, color: current.color, reason: 'Rolled a 6' }, 0)
-      }
-      if (next.turn !== state.turn) {
-        sfx.noMove()
-        wait(PAUSE_MS) // let everyone see the roll before the turn passes
-      }
-      onChange(next)
+      change(roll(state, value))
     }, ROLL_MS)
   }
 
   /** `from` lets the computer pick its die and its token in one go. */
   const pick = (token: number, from: GameState = state) => {
     if (busy || rolling || halted || !legalMoves(from).includes(token)) return
-    const next = move(from, token)
-    const m = next.lastMove!
-    const steps = walkSteps(m)
-    const slide = slideStart(m)
-    const arrive = moveDuration({ ...m, captured: [] })
-    sfx.walk(steps, STEP)
-    if (slide !== null) sfx.slide(slide, arrive - slide)
-    if (m.captured.length) sfx.capture(arrive)
-    if (next.phase === 'over') sfx.win(arrive)
-    else if (m.to === FINISH) sfx.home(arrive)
-    const done = moveDuration(m) * 1000
-    wait(done + 150)
-    // Same player rolls again: say why, once the move has finished.
-    if (next.phase === 'roll' && next.turn === state.turn) {
-      const reason = m.captured.length
-        ? 'Captured a token'
-        : m.to === FINISH
-          ? 'A token made it home'
-          : m.shortcut
-            ? 'Arrow shortcut!'
-            : 'Bonus roll'
-      showBonus({ id: next.seq, color: current.color, reason }, done)
-    }
-    onChange(next)
+    change(move(from, token))
   }
 
   const [bonus, setBonus] = useState<{ id: number; color: Color; reason: string } | null>(null)
@@ -115,9 +108,59 @@ export function Game({ state, onChange, onExit }: Props) {
   }
   useEffect(() => () => clearTimeout(bonusTimer.current), [])
 
+  // Sounds, banners and pauses for each change, whether it was made on this phone or arrived from
+  // another one in an online game. Declared before the effects that act, so they see `busy`.
+  const seen = useRef(state)
+  useEffect(() => {
+    const prev = seen.current
+    seen.current = state
+    if (state.seq <= prev.seq) return // the same position again, or a new game
+    const local = state.seq === localSeq.current
+    if (local) localSeq.current = -1 // a later game reuses seq numbers
+    const sameTurn = state.turn === prev.turn
+    const m = state.lastMove
+    if (state.notice?.endsWith('ran out of time')) {
+      sfx.noMove()
+      wait(PAUSE_MS)
+    } else if (m && JSON.stringify(state.tokens) !== JSON.stringify(prev.tokens)) {
+      const steps = walkSteps(m)
+      const slide = slideStart(m)
+      const arrive = moveDuration({ ...m, captured: [] })
+      sfx.walk(steps, STEP)
+      if (slide !== null) sfx.slide(slide, arrive - slide)
+      if (m.captured.length) sfx.capture(arrive)
+      if (state.phase === 'over') sfx.win(arrive)
+      else if (m.to === FINISH) sfx.home(arrive)
+      const done = moveDuration(m) * 1000
+      wait(done + 150)
+      // Same player rolls again: say why, once the move has finished.
+      if (state.phase === 'roll' && sameTurn) {
+        const reason = m.captured.length ? 'Captured a token' : m.to === FINISH ? 'A token made it home' : m.shortcut ? 'Arrow shortcut!' : 'Bonus roll'
+        showBonus({ id: state.seq, color: m.color, reason }, done)
+      }
+    } else if (prev.phase === 'roll' && state.dice !== null) {
+      // A roll. One from another phone tumbles briefly here too.
+      const tumble = local ? 0 : ROLL_MS
+      if (!local) {
+        sfx.roll()
+        setRolling(true)
+        setTimeout(() => setRolling(false), tumble)
+      }
+      if (state.dice === 6 && sameTurn && state.phase === 'roll')
+        setTimeout(() => {
+          sfx.six()
+          showBonus({ id: state.seq, color: prev.players[prev.turn].color, reason: 'Rolled a 6' }, 0)
+        }, tumble)
+      if (!sameTurn) {
+        setTimeout(sfx.noMove, tumble)
+        wait(tumble + PAUSE_MS) // let everyone see the roll before the turn passes
+      }
+    }
+  }, [state.seq]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Auto-move when every legal choice leads to the same result (e.g. one movable token).
   useEffect(() => {
-    if (busy || rolling || halted || cpuTurn || state.phase !== 'move') return
+    if (busy || rolling || halted || !humanTurn || state.phase !== 'move') return
     const moves = legalMoves(state)
     const spots = new Set(moves.map((i) => state.tokens[current.color][i]))
     // With different dice banked the player chooses the order, so don't move for them.
@@ -130,7 +173,7 @@ export function Game({ state, onChange, onExit }: Props) {
 
   // The computer's turn: roll, then make the best move it can see, with a short pause before each.
   useEffect(() => {
-    if (!cpuTurn || busy || rolling || halted) return
+    if (!cpuTurn || !canControl || busy || rolling || halted) return
     const act =
       state.phase === 'roll'
         ? doRoll
@@ -145,24 +188,24 @@ export function Game({ state, onChange, onExit }: Props) {
   // Turn timer: each roll and each move gets TURN_SECONDS. The clock stops while the game is paused
   // or a token is moving; when it runs out the turn goes to the next player. It only starts once
   // someone has rolled: a fresh game (seq 0, nothing played yet) waits as long as the players like.
+  // Online, each phone skips its own turns; the host also skips a player who stopped answering.
   const [left, setLeft] = useState(TURN_SECONDS)
   const started = state.seq > 0
   const ticking = started && state.phase !== 'over' && !halted && !busy && !rolling && !cpuTurn
   useEffect(() => setLeft(TURN_SECONDS), [state.seq])
   useEffect(() => {
     if (!ticking) return
-    const id = setInterval(() => setLeft((l) => Math.max(0, l - 1)), 1000)
+    const id = setInterval(() => setLeft((l) => Math.max(-GRACE, l - 1)), 1000)
     return () => clearInterval(id)
   }, [ticking, state.seq])
   useEffect(() => {
-    if (left > 0 || !ticking) return
-    sfx.noMove()
-    wait(PAUSE_MS)
-    onChange(timeOut(state))
+    if (!ticking) return
+    if ((left <= 0 && canControl) || (left <= -GRACE && online?.host)) change(timeOut(state))
   }, [left]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Pause by itself when the player switches apps or locks the phone.
+  // Pause by itself when the player switches apps or locks the phone (not online: the game goes on).
   useEffect(() => {
+    if (online) return
     const onHide = () => document.hidden && setPaused(true)
     document.addEventListener('visibilitychange', onHide)
     return () => document.removeEventListener('visibilitychange', onHide)
@@ -193,7 +236,7 @@ export function Game({ state, onChange, onExit }: Props) {
         key={current.color}
         value={state.dice}
         rolling={rolling}
-        canRoll={state.phase === 'roll' && !busy && !rolling && !halted && !cpuTurn}
+        canRoll={state.phase === 'roll' && !busy && !rolling && !halted && humanTurn}
         onRoll={doRoll}
         label={current.name}
       />
@@ -203,11 +246,14 @@ export function Game({ state, onChange, onExit }: Props) {
   const rows: Color[][] = [[COLORS[0], COLORS[1]], [COLORS[3], COLORS[2]]]
 
   const bank = state.phase === 'over' ? [] : (state.bank ?? [])
-  const usable = rolling || busy || halted || cpuTurn ? [] : usableDice(state)
+  const usable = rolling || busy || halted || !humanTurn ? [] : usableDice(state)
+  const away = online?.away ?? []
   const hint = rolling
     ? 'Rolling…'
     : cpuTurn
       ? 'Thinking…'
+    : !canControl
+      ? away.includes(current.color) ? 'Offline…' : 'Their turn'
     : state.phase === 'roll'
       ? bank.length ? 'Roll again' : 'Tap the dice'
       : state.phase === 'move'
@@ -227,7 +273,7 @@ export function Game({ state, onChange, onExit }: Props) {
             key={i}
             type="button"
             disabled={!can}
-            onClick={() => onChange(chooseDie(state, d))}
+            onClick={() => change(chooseDie(state, d))}
             aria-label={selected ? `Moving with the ${d}` : `Use the ${d}`}
             aria-pressed={selected}
             initial={{ scale: 0 }}
@@ -273,11 +319,12 @@ export function Game({ state, onChange, onExit }: Props) {
                     place={state.winners.indexOf(c) + 1 || null}
                     isTurn={isTurn}
                     cpu={!!state.players[seat].cpu}
+                    away={away.includes(c)}
                     side={k === 0 ? 'left' : 'right'}
                     dice={isTurn ? dice : null}
                     hint={hint}
                     bank={isTurn ? banked : null}
-                    clock={started && !cpuTurn ? left / TURN_SECONDS : null}
+                    clock={started && !cpuTurn ? Math.max(0, left) / TURN_SECONDS : null}
                   />
                 )
               })}
@@ -321,30 +368,42 @@ export function Game({ state, onChange, onExit }: Props) {
         </div>
         <p className="sr-only" aria-live="polite">
           {state.phase !== 'over' && `${current.name}: ${hint}`}
-          {started && left <= 10 && ' 10 seconds left'}
+          {started && humanTurn && left <= 10 && left > 0 && ' 10 seconds left'}
         </p>
       </div>
 
       {touring && <Tour color={current.color} arrows={!!state.rules?.arrows} onClose={() => setTouring(false)} />}
       <PauseDialog
         open={paused && state.phase !== 'over'}
+        online={!!online}
         onResume={() => setPaused(false)}
-        onRestart={() => {
-          if (!confirm('Restart this game from the beginning?')) return
-          onChange(newGame(state.players, rules))
-          setPaused(false)
-        }}
+        onRestart={
+          online && !online.host
+            ? undefined
+            : () => {
+                if (!confirm(`Restart this game from the beginning${online ? ' for everyone' : ''}?`)) return
+                change(newGame(state.players, state.rules ?? rules))
+                setPaused(false)
+              }
+        }
         onExit={onExit}
       />
-      <WinnerDialog state={state} onAgain={() => onChange(newGame(state.players, rules))} onExit={onExit} />
+      <WinnerDialog
+        state={state}
+        onAgain={online && !online.host ? undefined : () => change(newGame(state.players, state.rules ?? rules))}
+        onExit={onExit}
+      />
     </main>
   )
 }
 
-type PauseProps = { open: boolean; onResume: () => void; onRestart: () => void; onExit: () => void }
+type PauseProps = { open: boolean; online: boolean; onResume: () => void; onRestart?: () => void; onExit: () => void }
 
-/** Pause menu. The game is saved after every move, so leaving here keeps it for "Continue last game". */
-function PauseDialog({ open, onResume, onRestart, onExit }: PauseProps) {
+/**
+ * Pause menu. The game is saved after every move, so leaving here keeps it for "Continue last game".
+ * Online it's just a menu: the game goes on, and only the host can restart it.
+ */
+function PauseDialog({ open, online, onResume, onRestart, onExit }: PauseProps) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onResume()}>
       <DialogContent
@@ -353,18 +412,24 @@ function PauseDialog({ open, onResume, onRestart, onExit }: PauseProps) {
       >
         <DialogHeader className="items-center text-center">
           <DialogTitle className="ribbon absolute -top-4 left-1/2 -translate-x-1/2 text-lg">
-            <HugeiconsIcon icon={PauseIcon} size={18} /> Paused
+            <HugeiconsIcon icon={PauseIcon} size={18} /> {online ? 'Menu' : 'Paused'}
           </DialogTitle>
-          <DialogDescription className="font-semibold">Your game is saved. Come back any time and pick up where you left off.</DialogDescription>
+          <DialogDescription className="font-semibold">
+            {online
+              ? 'The game goes on for everyone else. Open the room link again to come back to your seat.'
+              : 'Your game is saved. Come back any time and pick up where you left off.'}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <Button variant="play" size="game" onClick={onResume} autoFocus>
-            <HugeiconsIcon icon={PlayIcon} /> Resume
+            <HugeiconsIcon icon={PlayIcon} /> {online ? 'Back to the game' : 'Resume'}
           </Button>
-          <div className="grid grid-cols-2 gap-3">
-            <Button variant="chunky" size="lg" className="h-12 text-base" onClick={onRestart}>
-              <HugeiconsIcon icon={Refresh01Icon} /> Restart
-            </Button>
+          <div className={cn('grid gap-3', onRestart && 'grid-cols-2')}>
+            {onRestart && (
+              <Button variant="chunky" size="lg" className="h-12 text-base" onClick={onRestart}>
+                <HugeiconsIcon icon={Refresh01Icon} /> Restart
+              </Button>
+            )}
             <Button variant="chunky" size="lg" className="h-12 text-base" onClick={onExit}>
               <HugeiconsIcon icon={Home01Icon} /> Home
             </Button>
@@ -388,7 +453,8 @@ function GoldStar({ className }: { className?: string }) {
   )
 }
 
-function WinnerDialog({ state, onAgain, onExit }: { state: GameState; onAgain: () => void; onExit: () => void }) {
+/** `onAgain` is left out online for everyone but the host, who starts the rematch. */
+function WinnerDialog({ state, onAgain, onExit }: { state: GameState; onAgain?: () => void; onExit: () => void }) {
   const open = state.phase === 'over'
   const [copied, setCopied] = useState(false)
   if (!open) return <Dialog open={false} />
@@ -524,8 +590,8 @@ function WinnerDialog({ state, onAgain, onExit }: { state: GameState; onAgain: (
           <Button variant="chunky" size="round" className="size-12" onClick={onExit} aria-label="Home">
             <HugeiconsIcon icon={Home01Icon} />
           </Button>
-          <Button variant="play" size="lg" className="h-12 text-lg" onClick={onAgain} autoFocus>
-            <HugeiconsIcon icon={Refresh01Icon} /> Play again
+          <Button variant="play" size="lg" className="h-12 text-lg" onClick={onAgain} disabled={!onAgain} autoFocus>
+            <HugeiconsIcon icon={Refresh01Icon} /> {onAgain ? 'Play again' : 'Host can rematch'}
           </Button>
         </div>
         <p className="sr-only" aria-live="polite">{copied ? 'Link copied' : ''}</p>

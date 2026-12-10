@@ -13,9 +13,9 @@ import { COLORS, SEATS, type Color } from '#/game/board'
 import { HowToPlay } from './HowToPlay'
 import type { Player } from '#/game/engine'
 
-type Props = { onStart: (players: Player[]) => void; onResume?: () => void }
+type Props = { onStart: (players: Player[]) => void; onResume?: () => void; onOnline: () => void }
 
-export function Setup({ onStart, onResume }: Props) {
+export function Setup({ onStart, onResume, onOnline }: Props) {
   const [count, setCount] = useState<2 | 3 | 4>(4)
   // Only names the players typed; untouched seats are numbered by seat, so 2 players are always Player 1 and 2.
   const [typed, setTyped] = useState<Partial<Record<Color, string>>>({})
@@ -125,9 +125,8 @@ export function Setup({ onStart, onResume }: Props) {
         <HugeiconsIcon icon={PlayIcon} /> {people > 1 ? 'Play — pass the phone' : people === 1 ? 'Play vs computer' : 'Watch the computers'}
       </Button>
 
-      <Button variant="chunky" size="lg" className="relative h-12 w-full text-base" disabled>
-        <HugeiconsIcon icon={GlobeIcon} /> Play online
-        <span className="ribbon absolute -top-3 right-3 px-2.5 py-0 text-xs">Soon</span>
+      <Button variant="chunky" size="lg" className="h-12 w-full text-base" onClick={onOnline}>
+        <HugeiconsIcon icon={GlobeIcon} /> Play online with friends
       </Button>
 
       <div className="grid w-full grid-cols-2 gap-3">

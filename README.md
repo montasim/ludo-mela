@@ -1,6 +1,6 @@
 # Ludo Mela
 
-Ludo for 2–4 players, pass-the-phone on one device, with any seat played by the computer. Installable as a PWA. Online play (Firebase) comes later.
+Ludo for 2–4 players, pass-the-phone on one device, with any seat played by the computer. Online rooms let friends play from their own phones (Firebase Realtime Database). Installable as a PWA.
 
 **Play it: https://ludo-mela.netlify.app**
 
@@ -24,10 +24,12 @@ Requires Node 24.
 | Path | What |
 |---|---|
 | `src/game/board.ts` | Board geometry: track, home columns, safe squares, token positions |
-| `src/game/engine.ts` | Pure rules (roll, move, capture, arrow shortcuts, time-outs, finish). No UI — online play will reuse it |
+| `src/game/engine.ts` | Pure rules (roll, move, capture, arrow shortcuts, time-outs, finish). No UI — online play runs the same engine on each phone |
 | `src/game/settings.ts` | Optional rules saved on the device (arrow shortcuts on/off) |
 | `src/components/game/` | Board, dice, setup screen, game screen (Motion animations) |
 | `src/art/` | **All illustrations** — board, tokens, dice faces, avatars, colors. Replace these with your own art |
+| `src/online/` | Online rooms: Firebase config, room create/join/seats, syncing the game state |
+| `database.rules.json` | Realtime Database security rules (paste into the Firebase console). Check them with `RULES_TEST=1 pnpm vitest run src/online/rules` |
 | `public/` | PWA manifest, service worker, app icons |
 
 ## Screens

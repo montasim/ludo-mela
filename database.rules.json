@@ -1,0 +1,30 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('host').val() === auth.uid) || data.child('host').val() === auth.uid)",
+        ".validate": "$code.matches(/^[A-Z0-9]{5}$/) && newData.hasChildren(['host', 'count'])",
+        "count": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 4" },
+        "seats": {
+          "$color": {
+            ".write": "auth != null && ((!data.exists() && newData.child('uid').val() === auth.uid && !root.child('rooms').child($code).child('state').exists()) || (data.child('uid').val() === auth.uid && !newData.exists()))",
+            ".validate": "$color.matches(/^(red|green|yellow|blue)$/) && newData.hasChildren(['uid', 'name']) && newData.child('name').isString() && newData.child('name').val().length <= 14"
+          }
+        },
+        "online": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.val() === true"
+          }
+        },
+        "state": {
+          ".write": "auth != null && data.exists() && data.child('players').child('' + data.child('turn').val()).child('uid').val() === auth.uid && newData.child('seq').val() === data.child('seq').val() + 1",
+          ".validate": "newData.hasChildren(['players', 'tokens', 'turn', 'phase', 'seq']) && (!data.exists() || (newData.child('players/0/uid').val() === data.child('players/0/uid').val() && newData.child('players/0/cpu').val() === data.child('players/0/cpu').val() && newData.child('players/0/color').val() === data.child('players/0/color').val() && newData.child('players/1/uid').val() === data.child('players/1/uid').val() && newData.child('players/1/cpu').val() === data.child('players/1/cpu').val() && newData.child('players/1/color').val() === data.child('players/1/color').val() && newData.child('players/2/uid').val() === data.child('players/2/uid').val() && newData.child('players/2/cpu').val() === data.child('players/2/cpu').val() && newData.child('players/2/color').val() === data.child('players/2/color').val() && newData.child('players/3/uid').val() === data.child('players/3/uid').val() && newData.child('players/3/cpu').val() === data.child('players/3/cpu').val() && newData.child('players/3/color').val() === data.child('players/3/color').val()))"
+        }
+      }
+    }
+  }
+}

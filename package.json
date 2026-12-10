@@ -23,6 +23,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
+    "firebase": "^13.4.0",
     "lucide-react": "^0.577.0",
     "motion": "^15.0.2",
     "nitro": "3.0.260610-beta",

@@ -4,14 +4,30 @@ import { DiceFace } from '#/art/DiceFace'
 
 type Props = { value: number | null; rolling: boolean; canRoll: boolean; onRoll: () => void; label: string }
 
-export function Dice({ value, rolling, canRoll, onRoll, label }: Props) {
-  const [face, setFace] = useState(value ?? 6)
+/** First and last pause between faces while tumbling: quick at first, slowing as it settles. */
+const FIRST_MS = 45
+const SLOWDOWN = 1.22
 
-  // Flicker random faces while the dice tumbles.
+export function Dice({ value, rolling, canRoll, onRoll, label }: Props) {
+  const [face, setFace] = useState(value ?? 6) // the face shown while tumbling
+
+  // While it tumbles, show a different face each time, slowing down like a real dice coming to rest.
+  // It lands on the real number in the same frame the roll is decided, so it never shows a wrong one.
   useEffect(() => {
-    if (!rolling) return void (value && setFace(value))
-    const id = setInterval(() => setFace(1 + Math.floor(Math.random() * 6)), 70)
-    return () => clearInterval(id)
+    if (!rolling) return
+    let delay = FIRST_MS
+    let t: ReturnType<typeof setTimeout>
+    const tick = () => {
+      setFace((f) => {
+        let n = f
+        while (n === f) n = 1 + Math.floor(Math.random() * 6)
+        return n
+      })
+      delay *= SLOWDOWN
+      t = setTimeout(tick, delay)
+    }
+    tick()
+    return () => clearTimeout(t)
   }, [rolling, value])
 
   return (
@@ -21,17 +37,27 @@ export function Dice({ value, rolling, canRoll, onRoll, label }: Props) {
       disabled={!canRoll}
       aria-label={canRoll ? `Roll the dice for ${label}` : `Dice shows ${value ?? 'nothing yet'}`}
       className="size-full rounded-[22%] focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:cursor-default"
-      animate={
-        rolling
-          ? { rotate: [0, 200, 400, 720], scale: [1, 1.2, 0.9, 1], y: [0, -14, 0, 0] }
-          : canRoll
-            ? { rotate: [0, -6, 6, 0], scale: [1, 1.06, 1] }
-            : { rotate: 0, scale: 1 }
-      }
-      transition={rolling ? { duration: 0.6, ease: 'easeOut' } : canRoll ? { duration: 1.2, repeat: Infinity } : { duration: 0.2 }}
+      // Named states, so a re-render never restarts an animation halfway.
+      variants={{
+        ready: { rotate: [0, -6, 6, 0], scale: [1, 1.06, 1], transition: { duration: 1.2, repeat: Infinity } },
+        idle: { rotate: 0, scale: 1, transition: { duration: 0.2 } },
+      }}
+      animate={canRoll && !rolling ? 'ready' : 'idle'}
       whileTap={canRoll ? { scale: 0.9 } : undefined}
     >
-      <DiceFace value={face} />
+      <motion.div
+        className="size-full"
+        // Two full turns end where they started, so landing needs no spin back.
+        variants={{
+          roll: { rotate: [0, 260, 520, 720], y: [0, -16, -6, 0], scale: [1, 1.14, 1.04, 1], transition: { duration: 0.62, ease: 'easeOut' } },
+          rest: { rotate: 720, y: 0, scale: 1, transition: { type: 'spring', stiffness: 500, damping: 14 } },
+        }}
+        initial={false}
+        animate={rolling ? 'roll' : 'rest'}
+      >
+        {/* At rest the real number shows straight away, not a frame later. */}
+        <DiceFace value={rolling ? face : (value ?? face)} />
+      </motion.div>
     </motion.button>
   )
 }

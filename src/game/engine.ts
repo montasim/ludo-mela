@@ -26,6 +26,8 @@ export type GameState = {
   turn: number
   /** The die being moved with now, or the last one rolled. */
   dice: number | null
+  /** The number the last roll showed (dice can point at another banked die). Missing in older saves. */
+  lastRoll?: number
   /** Rolled dice not used yet. A 6 rolls again at once; the moves come when the rolling is done. */
   bank?: number[]
   /** Extra rolls earned by captures, arrow shortcuts and tokens reaching home, taken once the bank is used up. */
@@ -80,6 +82,16 @@ export function usableDice(s: GameState): number[] {
   return s.phase === 'move' ? (s.bank ?? []).filter((d) => movesWith(s, d).length) : []
 }
 
+/** Tokens that some usable banked die can move: the player picks the token, then the die. */
+export function movableTokens(s: GameState): number[] {
+  return [...new Set(usableDice(s).flatMap((d) => movesWith(s, d)))].sort()
+}
+
+/** The different banked dice that can move this token. */
+export function diceFor(s: GameState, token: number): number[] {
+  return [...new Set(usableDice(s))].filter((d) => movesWith(s, d).includes(token))
+}
+
 /** Pick which banked die to move with next. */
 export function chooseDie(s: GameState, dice: number): GameState {
   if (!usableDice(s).includes(dice)) throw new Error('That die cannot move')
@@ -106,7 +118,7 @@ export function roll(prev: GameState, value: number): GameState {
   if (!Number.isInteger(value) || value < 1 || value > 6) throw new Error('Dice must be 1–6')
   const name = prev.players[prev.turn].name
   const bank = [...(prev.bank ?? []), value]
-  const s: GameState = { ...prev, dice: value, bank, sixes: value === 6 ? prev.sixes + 1 : 0, lastMove: null, notice: null, seq: prev.seq + 1 }
+  const s: GameState = { ...prev, dice: value, lastRoll: value, bank, sixes: value === 6 ? prev.sixes + 1 : 0, lastMove: null, notice: null, seq: prev.seq + 1 }
   if (s.sixes === 3) return passTurn(s, `Three 6s in a row — ${name} loses the turn`)
   if (value === 6) return s // roll again; the moves come after
   const next = nextDie(s)

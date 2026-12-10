@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COLORS, CORNER_TAILS, FINISH, HOME_COLUMN, SAFE, START, TRACK, UTURN_TAIL, YARD, arrowJump, slidePoints, tokenPoint } from './board'
-import { chooseDie, legalMoves, move, newGame, previewMove, roll, timeOut, usableDice, type GameState } from './engine'
+import { chooseDie, diceFor, legalMoves, movableTokens, move, newGame, previewMove, roll, timeOut, usableDice, type GameState } from './engine'
 
 const two = () => newGame([{ color: 'red', name: 'A' }, { color: 'yellow', name: 'B' }])
 const withTokens = (s: GameState, t: Partial<GameState['tokens']>): GameState => ({ ...s, tokens: { ...s.tokens, ...t } })
@@ -58,6 +58,20 @@ describe('rules', () => {
     expect(() => chooseDie(moved, 3)).toThrow()
   })
 
+  it('remembers the number rolled, even when another banked die is up next', () => {
+    const s = roll(roll(withTokens(two(), { red: [10, YARD, YARD, YARD] }), 6), 3)
+    expect(s.dice).toBe(6) // the first usable die is selected
+    expect(s.lastRoll).toBe(3) // but the dice shows the 3 just rolled
+  })
+  it('says which dice can move each token, so the player picks the token first', () => {
+    // A token out on the track moves with the 6 or the 3; a token in the yard only with the 6.
+    const s = roll(roll(withTokens(two(), { red: [10, YARD, YARD, YARD] }), 6), 3)
+    expect(movableTokens(s)).toEqual([0, 1, 2, 3])
+    expect(diceFor(s, 0)).toEqual([6, 3])
+    expect(diceFor(s, 1)).toEqual([6])
+    const twoSixes = roll(roll(roll(withTokens(two(), { red: [10, YARD, YARD, YARD] }), 6), 6), 2)
+    expect(diceFor(twoSixes, 0)).toEqual([6, 2]) // each different number once
+  })
   it('takes an earned roll once the banked dice are used', () => {
     // red at 2 rolls 6 then 3: the 3 captures yellow on shared cell 5; the 6 is still to come
     const s = roll(roll(withTokens(two(), { red: [2, YARD, YARD, YARD], yellow: [31, YARD, YARD, YARD] }), 6), 3)

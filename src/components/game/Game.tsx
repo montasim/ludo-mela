@@ -9,7 +9,7 @@ import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '#/components/ui/dialog'
 import { sfx } from '#/art/sounds'
 import { COLORS, FINISH, type Color } from '#/game/board'
-import { chooseDie, legalMoves, move, newGame, roll, timeOut, usableDice, type GameState } from '#/game/engine'
+import { chooseDie, diceFor, legalMoves, movableTokens, move, newGame, roll, timeOut, usableDice, type GameState } from '#/game/engine'
 import { useRules } from '#/game/settings'
 import { chooseMove } from '#/game/ai'
 import { Board, STEP, moveDuration, slideStart, walkSteps } from './Board'
@@ -70,7 +70,10 @@ export function Game({ state, onChange, onExit, online }: Props) {
   }, [awayTurn, current.color])
   /** A person on this phone is playing this turn. */
   const humanTurn = canControl && !cpuTurn && state.phase !== 'over'
-  const legal = rolling || busy || halted || !humanTurn ? [] : legalMoves(state)
+  const idle = rolling || busy || halted || !humanTurn
+  /** Tokens any banked die can move, and the ones the selected die moves (those get landing ghosts). */
+  const legal = idle ? [] : movableTokens(state)
+  const ghosts = idle ? [] : legalMoves(state)
   const rules = useRules()
 
   // Every change made on this phone goes through here, so the reactions below know it was local.
@@ -105,10 +108,22 @@ export function Game({ state, onChange, onExit, online }: Props) {
     }, ROLL_MS)
   }
 
-  /** `from` lets the computer pick its die and its token in one go. */
+  /** `from` lets a die be picked and its token moved in one go. */
   const pick = (token: number, from: GameState = state) => {
     if (busy || rolling || halted || !legalMoves(from).includes(token)) return
-    change(move(from, token))
+    const next = move(from, token)
+    // One change, one step: picking the die and moving count as a single move (online rules expect seq + 1).
+    change(from === state ? next : { ...next, seq: state.seq + 1 })
+  }
+  const moveWith = (token: number, die: number) => pick(token, die === state.dice ? state : chooseDie(state, die))
+  /** A tapped token that several dice could move: the player picks the die. */
+  const [choosing, setChoosing] = useState<{ token: number; dice: number[] } | null>(null)
+  useEffect(() => setChoosing(null), [state.seq])
+  const tapToken = (token: number) => {
+    if (busy || rolling || halted) return
+    const dice = diceFor(state, token)
+    if (dice.length > 1) setChoosing({ token, dice })
+    else if (dice.length === 1) moveWith(token, dice[0])
   }
 
   const [bonus, setBonus] = useState<{ id: number; color: Color; reason: string } | null>(null)
@@ -193,7 +208,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
         ? doRoll
         : () => {
             const { die, token } = chooseMove(state)
-            pick(token, die === state.dice ? state : chooseDie(state, die))
+            moveWith(token, die)
           }
     const id = setTimeout(act, CPU_MS)
     return () => clearTimeout(id)
@@ -251,7 +266,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
     state.phase === 'over' ? null : (
       <Dice
         key={current.color}
-        value={state.dice}
+        value={state.lastRoll ?? state.dice}
         rolling={rolling}
         canRoll={state.phase === 'roll' && !busy && !rolling && !halted && humanTurn}
         onRoll={doRoll}
@@ -273,7 +288,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
     : state.phase === 'roll'
       ? bank.length ? 'Roll again' : 'Tap the dice'
       : state.phase === 'move'
-        ? usable.length > 1 ? 'Pick dice & token' : 'Pick a token'
+        ? 'Pick a token'
         : ''
 
   /** Dice rolled but not used yet; in the move phase tap one to move with it. */
@@ -350,7 +365,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
             </div>
           ))}
           <div className="relative">
-          <Board state={state} movable={legal} onPick={pick} />
+          <Board state={state} movable={legal} onPick={tapToken} ghosts={ghosts} onGhost={(t) => pick(t)} />
           <AnimatePresence>
             {toast && (
               <motion.div
@@ -361,6 +376,40 @@ export function Game({ state, onChange, onExit, online }: Props) {
                 className="pointer-events-none absolute inset-x-0 top-1/2 z-50 mx-auto w-fit max-w-[85%] -translate-y-1/2 rounded-full bg-foreground/90 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg"
               >
                 {toast.text}
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {choosing && (
+              <motion.div
+                key="choose"
+                role="dialog"
+                aria-labelledby="choose-title"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                className="game-panel absolute inset-x-0 top-1/2 z-50 mx-auto grid w-fit -translate-y-1/2 gap-3 px-5 py-4 text-center"
+              >
+                <p id="choose-title" className="font-display text-xl" style={{ color: PALETTE[current.color].dark }}>
+                  Move with which dice?
+                </p>
+                <div className="flex justify-center gap-3">
+                  {choosing.dice.map((d) => (
+                    <motion.button
+                      key={d}
+                      type="button"
+                      onClick={() => moveWith(choosing.token, d)}
+                      aria-label={`Move ${d}`}
+                      whileTap={{ scale: 0.9 }}
+                      className="size-14 rounded-[22%] shadow-[0_4px_0_#e0caa5]"
+                    >
+                      <DiceFace value={d} />
+                    </motion.button>
+                  ))}
+                </div>
+                <button type="button" onClick={() => setChoosing(null)} className="text-sm font-bold text-muted-foreground underline-offset-4 hover:underline">
+                  Cancel
+                </button>
               </motion.div>
             )}
           </AnimatePresence>

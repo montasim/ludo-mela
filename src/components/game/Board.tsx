@@ -132,14 +132,22 @@ function Token({ color, index, pos, stack, movable, delay, via, onPick }: TokenP
 }
 
 /** `dice` is shown in the middle of the current player's yard. */
-type BoardProps = { state: GameState; movable: number[]; onPick: (token: number) => void }
+type BoardProps = {
+  state: GameState
+  /** Tokens that can move with any banked die. */
+  movable: number[]
+  onPick: (token: number) => void
+  /** Tokens the selected die moves, with a ghost where each lands; tapping a ghost moves with that die. */
+  ghosts?: number[]
+  onGhost?: (token: number) => void
+}
 
 /**
  * Ghost tokens on the squares each movable token would land on, so the player can choose knowingly.
  * A glove marks a move that captures. Tapping a ghost makes that move too; ghosts sit above tokens,
  * so a ghost landing on another movable token still gets the tap.
  */
-function LandingMarkers({ state, movable, onPick }: Omit<BoardProps, 'dice'>) {
+function LandingMarkers({ state, movable, onPick }: Pick<BoardProps, 'state' | 'movable' | 'onPick'>) {
   const color = state.players[state.turn].color
   // One ghost per starting square: tokens sharing a square land on the same spot.
   const byFrom = new Map(movable.map((i) => [state.tokens[color][i], i]))
@@ -198,7 +206,7 @@ function Yard({ color, inGame, isTurn }: YardProps) {
   )
 }
 
-export function Board({ state, movable, onPick }: BoardProps) {
+export function Board({ state, movable, onPick, ghosts = movable, onGhost = onPick }: BoardProps) {
   const active = state.players.map((p) => p.color)
   const turnColor = state.players[state.turn].color
   const m = state.lastMove
@@ -223,7 +231,7 @@ export function Board({ state, movable, onPick }: BoardProps) {
       {COLORS.map((c) => {
         return <Yard key={c} color={c} inGame={active.includes(c)} isTurn={c === turnColor && state.phase !== 'over'} />
       })}
-      <AnimatePresence>{movable.length > 0 && <LandingMarkers state={state} movable={movable} onPick={onPick} />}</AnimatePresence>
+      <AnimatePresence>{ghosts.length > 0 && <LandingMarkers state={state} movable={ghosts} onPick={onGhost} />}</AnimatePresence>
       {tokens.map((t) => {
         const g = groups.get(t.key)!
         return (

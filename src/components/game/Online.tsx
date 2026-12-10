@@ -164,6 +164,7 @@ export function Online({ create, joinCode, onExit }: Props) {
   }
 
   // ---- Joining with a code ----
+  if (asking && working) return <Waiting title="Joining" text={`Finding your seat in room ${typed}`} />
   if (asking)
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-5 px-5 py-7">
@@ -188,8 +189,8 @@ export function Online({ create, joinCode, onExit }: Props) {
             autoFocus
             className="h-14 min-w-0 rounded-2xl border-[3px] border-[#ecdcc0] bg-white px-3 text-center font-display text-3xl tracking-[0.3em] outline-none focus:border-[#d9c39b]"
           />
-          <Button type="submit" variant="play" size="game" disabled={!uid || working || typed.length !== CODE_LENGTH}>
-            {working ? 'Joining…' : 'Join'}
+          <Button type="submit" variant="play" size="game" disabled={!uid || typed.length !== CODE_LENGTH}>
+            Join
           </Button>
         </form>
         <ErrorNote error={error} />

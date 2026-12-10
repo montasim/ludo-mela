@@ -15,11 +15,19 @@ export type BoardTheme = {
   /** The raised rim: its main color, the color of its pattern, and the pattern. */
   rim: string
   rimMark: string
-  rimStyle: 'stripes' | 'grain' | 'pinstripe'
+  rimStyle: 'stripes' | 'grain' | 'pinstripe' | 'gold' | 'bunting' | 'rope'
   /** Corners of the rim take the color of the yard beside them. */
   colorCorners: boolean
   /** A thin inlaid line where the rim meets the board (a dark seam, or brass and ivory inlays). */
   bead: string
+  /** Raised, glossy squares and yards that catch the light. */
+  gloss?: boolean
+  /** What marks a safe square: a star, a cut gem, or a pearl (in the `star` color). */
+  starStyle?: 'star' | 'gem' | 'pearl'
+  /** A soft glow around the home in the middle. */
+  glow?: string
+  /** Background of the game screen behind the board (CSS). Kept light so names stay readable. */
+  page?: string
 }
 
 export type DiceTheme = {
@@ -55,6 +63,31 @@ export const BOARD_THEMES = {
     label: 'Porcelain',
     surface: '#f5f8fc', yard: '#ffffff', square: '#ffffff', line: '#dde5ef', star: '#c49a42', arrow: '#a6b5ca',
     rim: '#e4ebf4', rimMark: '#b4c3d7', rimStyle: 'stripes', colorCorners: true, bead: '#1c2b4540',
+  },
+  royal: {
+    label: 'Royal',
+    surface: '#fbf3e3', yard: '#fffaf0', square: '#fffaf0', line: '#ead6b3', star: '#e9b949', arrow: '#c9a46c',
+    rim: '#d9a845', rimMark: '#8a5a14', rimStyle: 'gold', colorCorners: false, bead: '#7a4a12',
+    gloss: true, starStyle: 'gem', glow: '#ffd76a',
+    page: 'radial-gradient(#ecd3b0 1.2px, transparent 1.5px) 0 0 / 22px 22px, radial-gradient(120% 90% at 50% 20%, #fff8ec 0%, #f6e3c9 65%, #efd5b5 100%)',
+  },
+  festival: {
+    label: 'Festival',
+    surface: '#fff7ea', yard: '#fffdf7', square: '#ffffff', line: '#f0dcc2', star: '#ff7a45', arrow: '#e0a774',
+    rim: '#127a78', rimMark: '#0b5856', rimStyle: 'bunting', colorCorners: false, bead: '#fff3d6',
+    gloss: true, starStyle: 'star', glow: '#ffbe55',
+    page: `radial-gradient(circle at 12% 18%, #ff8fa3 0 3px, transparent 4px) 0 0 / 130px 130px,
+      radial-gradient(circle at 62% 46%, #ffd166 0 2.5px, transparent 3.5px) 0 0 / 130px 130px,
+      radial-gradient(circle at 34% 78%, #5ec2b7 0 3px, transparent 4px) 0 0 / 130px 130px,
+      radial-gradient(circle at 86% 70%, #7aa7ff 0 2px, transparent 3px) 0 0 / 130px 130px,
+      #fff4e2`,
+  },
+  ocean: {
+    label: 'Ocean',
+    surface: '#eaf7f6', yard: '#f8fdfd', square: '#ffffff', line: '#cde8e5', star: '#efe4d6', arrow: '#86bcb7',
+    rim: '#a8835a', rimMark: '#86653f', rimStyle: 'rope', colorCorners: false, bead: '#f3e3c3',
+    gloss: true, starStyle: 'pearl', glow: '#a6efe6',
+    page: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='24'%3E%3Cpath d='M0 12 Q20 2 40 12 T80 12' fill='none' stroke='%23bfe3df' stroke-width='2'/%3E%3C/svg%3E") 0 0 / 80px 24px, linear-gradient(#f2fbfa, #d9f1ee)`,
   },
 } satisfies Record<string, BoardTheme>
 
@@ -97,5 +130,5 @@ export function useTheme() {
   )
 }
 
-export const useBoardTheme = () => BOARD_THEMES[useTheme().board]
+export const useBoardTheme = (): BoardTheme => BOARD_THEMES[useTheme().board]
 export const useDiceTheme = () => DICE_THEMES[useTheme().dice]

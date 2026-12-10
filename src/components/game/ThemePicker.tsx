@@ -19,9 +19,25 @@ function BoardSwatch({ t }: { t: BoardTheme }) {
         <clipPath id={id}>
           <rect width="40" height="40" rx="8" />
         </clipPath>
+        <linearGradient id={`${id}g`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fbe7a1" />
+          <stop offset="0.4" stopColor="#fff0b8" />
+          <stop offset="0.6" stopColor="#b9832a" />
+          <stop offset="1" stopColor="#f2cd6d" />
+        </linearGradient>
       </defs>
       <g clipPath={`url(#${id})`}>
-        <rect width="40" height="40" fill={t.rim} />
+        <rect width="40" height="40" fill={t.rimStyle === 'gold' ? `url(#${id}g)` : t.rim} />
+        {t.rimStyle === 'bunting' &&
+          [0, 1, 2, 3, 4, 5, 6].map((i) => (
+            <g key={i} fill={['#ff6b81', '#ffd166', '#7ae0d0', '#ffffff'][i % 4]}>
+              <polygon points={`${5 + i * 5},0.6 ${9 + i * 5},0.6 ${7 + i * 5},2.8`} />
+              <polygon points={`${5 + i * 5},39.4 ${9 + i * 5},39.4 ${7 + i * 5},37.2`} />
+              <polygon points={`0.6,${5 + i * 5} 0.6,${9 + i * 5} 2.8,${7 + i * 5}`} />
+              <polygon points={`39.4,${5 + i * 5} 39.4,${9 + i * 5} 37.2,${7 + i * 5}`} />
+            </g>
+          ))}
+        {t.rimStyle === 'rope' && <rect x="1.5" y="1.5" width="37" height="37" rx="7" fill="none" stroke="#e2c995" strokeWidth="1.3" strokeDasharray="0.8 0.8" />}
         {t.colorCorners && (
           <>
             <rect width="20" height="20" fill={PALETTE.red.base} />
@@ -42,7 +58,13 @@ function BoardSwatch({ t }: { t: BoardTheme }) {
         {yard(26.5, 4.5, PALETTE.green.base)}
         {yard(4.5, 26.5, PALETTE.blue.base)}
         {yard(26.5, 26.5, PALETTE.yellow.base)}
-        <polygon points="20,16.8 21.1,19.2 23.6,19.4 21.7,21 22.2,23.4 20,22.2 17.8,23.4 18.3,21 16.4,19.4 18.9,19.2" fill={t.star} />
+        {t.starStyle === 'pearl' ? (
+          <circle cx="20" cy="20" r="2.4" fill={t.star} stroke="#b9a990" strokeWidth="0.5" />
+        ) : t.starStyle === 'gem' ? (
+          <polygon points="17.6,19 18.9,17.4 21.1,17.4 22.4,19 20,22.8" fill={t.star} stroke="#9a6a16" strokeWidth="0.4" />
+        ) : (
+          <polygon points="20,16.8 21.1,19.2 23.6,19.4 21.7,21 22.2,23.4 20,22.2 17.8,23.4 18.3,21 16.4,19.4 18.9,19.2" fill={t.star} />
+        )}
       </g>
     </svg>
   )

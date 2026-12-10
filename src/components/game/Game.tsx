@@ -15,6 +15,7 @@ import { chooseMove } from '#/game/ai'
 import { Board, STEP, moveDuration, slideStart, walkSteps } from './Board'
 import { Dice } from './Dice'
 import { DiceFace } from '#/art/DiceFace'
+import { useBoardTheme } from '#/art/theme'
 import { HowToPlay } from './HowToPlay'
 import { PlayerPanel } from './PlayerPanel'
 import { Tour, tourPending } from './Tour'
@@ -60,6 +61,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
   const [busy, setBusy] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [paused, setPaused] = useState(false)
+  const boardTheme = useBoardTheme()
   const [touring, setTouring] = useState(() => !online && state.seq === 0 && tourPending())
   // Online, the game goes on for everyone else while this phone has its menu open.
   // Online, a pause stops every phone: clocks, the computer players and taps on the board.
@@ -339,6 +341,8 @@ export function Game({ state, onChange, onExit, online }: Props) {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[860px] lg:max-w-[calc(100dvh+16rem)] flex-col gap-3 py-3 sm:px-3 [@media(max-height:620px)]:gap-1 [@media(max-height:620px)]:py-1">
+      {/* the board theme can bring its own backdrop for the game screen */}
+      {boardTheme.page && <div aria-hidden className="pointer-events-none fixed inset-0 -z-10" style={{ background: boardTheme.page }} />}
       <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2 px-2 sm:px-0">
         <div className="flex gap-2">
           <Button

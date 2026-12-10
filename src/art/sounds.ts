@@ -254,16 +254,3 @@ export const sfx = {
     setTimeout(() => buzz([60, 50, 60, 50, 160]), at * 1000)
   },
 }
-
-/** Every sound with a label, for the sound test screen. */
-export const SOUND_LIST: { label: string; play: () => void }[] = [
-  { label: 'Dice roll', play: sfx.roll },
-  { label: 'Rolled a 6', play: sfx.six },
-  { label: 'Token steps', play: () => sfx.walk(4, 0.17) },
-  { label: 'Capture', play: () => sfx.capture(0) },
-  { label: 'Arrow shortcut', play: () => sfx.slide(0, 0.5) },
-  { label: 'Token home', play: () => sfx.home(0) },
-  { label: 'No moves', play: sfx.noMove },
-  { label: 'Your turn', play: sfx.turn },
-  { label: 'Winner', play: () => sfx.win(0) },
-]

@@ -6,6 +6,7 @@ import { Setup } from '#/components/game/Setup'
 import { Splash } from '#/components/game/Splash'
 import { newGame, type GameState } from '#/game/engine'
 import { getRules } from '#/game/settings'
+import { ROOM_KEY } from '#/online/stored'
 
 export const Route = createFileRoute('/')({ component: Home })
 
@@ -23,16 +24,22 @@ function loadSaved(): GameState | null {
   }
 }
 
+/** The splash plays once per app open, not every time Home mounts (e.g. back from Settings). Only set in the browser. */
+let splashDone = false
+
 function Home() {
   const [game, setGame] = useState<GameState | null>(null)
   const [saved, setSaved] = useState<GameState | null>(null)
-  const [loading, setLoading] = useState(true)
-  /** Online screen; `code` when opened from an invite link (?room=CODE). */
-  const [online, setOnline] = useState<{ code?: string } | null>(null)
+  const [loading, setLoading] = useState(!splashDone)
+  /** This phone's online game in progress, to go back to. */
+  const [room, setRoom] = useState<string | null>(null)
+  /** Online screen: `create` makes a room at once, `code` joins one (from an invite link, ?room=CODE). */
+  const [online, setOnline] = useState<{ create?: boolean; code?: string } | null>(null)
 
   // localStorage and the address only exist in the browser, so read them after the first render.
   useEffect(() => {
     setSaved(loadSaved())
+    setRoom(localStorage.getItem(ROOM_KEY))
     const code = new URLSearchParams(location.search).get('room')
     if (code) setOnline({ code })
   }, [])
@@ -40,14 +47,26 @@ function Home() {
     if (game) localStorage.setItem(SAVE_KEY, JSON.stringify(game))
   }, [game])
 
-  const splash = <AnimatePresence>{loading && <Splash onDone={() => setLoading(false)} />}</AnimatePresence>
+  const splash = <AnimatePresence>{loading && <Splash
+        onDone={() => {
+          splashDone = true
+          setLoading(false)
+        }}
+      />}</AnimatePresence>
 
   if (online)
     return (
       <>
         {splash}
         <Suspense fallback={null}>
-          <Online joinCode={online.code} onExit={() => setOnline(null)} />
+          <Online
+            create={online.create}
+            joinCode={online.code}
+            onExit={() => {
+              setRoom(localStorage.getItem(ROOM_KEY))
+              setOnline(null)
+            }}
+          />
         </Suspense>
       </>
     )
@@ -59,7 +78,9 @@ function Home() {
         <Setup
           onStart={(players) => setGame(newGame(players, getRules()))}
           onResume={saved ? () => setGame(saved) : undefined}
-          onOnline={() => setOnline({})}
+          onOnline={() => setOnline({ create: true })}
+          onJoinCode={() => setOnline({})}
+          onResumeOnline={room ? () => setOnline({ code: room }) : undefined}
         />
       </>
     )

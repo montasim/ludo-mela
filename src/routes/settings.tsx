@@ -1,11 +1,8 @@
-import { ArrowLeft01Icon, MusicNote01Icon, PlayIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, ArrowUpRight01Icon, CodeIcon, FavouriteIcon, InformationCircleIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { PALETTE } from '#/art/palette'
-import { SOUND_LIST } from '#/art/sounds'
 import { SoundControls } from '#/components/game/SoundControls'
 import { Button } from '#/components/ui/button'
-import { COLORS } from '#/game/board'
 
 export const Route = createFileRoute('/settings')({
   head: () => ({ meta: [{ title: 'Settings · Ludo Mela' }] }),
@@ -32,25 +29,30 @@ function SettingsPage() {
         <SoundControls />
       </section>
 
-      <section className="game-panel relative px-4 pt-8 pb-4" aria-labelledby="test-heading">
-        <h2 id="test-heading" className="ribbon absolute -top-4 left-1/2 -translate-x-1/2">
-          <HugeiconsIcon icon={MusicNote01Icon} size={18} /> Tap to listen
+      <section className="game-panel relative grid gap-4 px-5 pt-8 pb-5" aria-labelledby="about-heading">
+        <h2 id="about-heading" className="ribbon absolute -top-4 left-1/2 -translate-x-1/2">
+          <HugeiconsIcon icon={InformationCircleIcon} size={18} /> About
         </h2>
-        <ul className="grid auto-rows-fr grid-cols-2 gap-3">
-          {SOUND_LIST.map((s, i) => {
-            const p = PALETTE[COLORS[i % 4]]
-            return (
-              <li key={s.label} className="flex">
-                <Button variant="chunky" className="h-auto min-h-14 w-full justify-start gap-2.5 px-2.5 py-2.5 text-left text-sm whitespace-normal" onClick={s.play}>
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full shadow-[0_2px_0_rgba(0,0,0,0.18)]" style={{ background: p.base, color: p.ink }}>
-                    <HugeiconsIcon icon={PlayIcon} size={14} />
-                  </span>
-                  <span className="leading-tight">{s.label}</span>
-                </Button>
-              </li>
-            )
-          })}
-        </ul>
+        <a
+          href="https://montasim.dev"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group flex items-center gap-3 rounded-2xl bg-secondary px-3 py-2.5"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-foreground text-background">
+            <HugeiconsIcon icon={CodeIcon} size={20} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-semibold text-muted-foreground">Made by</span>
+            <span className="block font-display text-lg leading-tight group-hover:underline">Montasim</span>
+          </span>
+          <HugeiconsIcon icon={ArrowUpRight01Icon} size={20} className="shrink-0 text-muted-foreground" aria-label="Opens montasim.dev" />
+        </a>
+        <Button variant="chunky" size="lg" className="h-12 text-base" asChild>
+          <a href="https://www.supportkori.com/montasim" target="_blank" rel="noopener noreferrer">
+            <HugeiconsIcon icon={FavouriteIcon} className="text-[#d93f4c]" /> Support the developer
+          </a>
+        </Button>
       </section>
     </main>
   )

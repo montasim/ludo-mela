@@ -1,6 +1,9 @@
 import { COLORS, YARD } from '#/game/board'
 import type { GameState } from '#/game/engine'
 
+/** The room of this phone's online game, for Back to your online game on the home screen. */
+export const ROOM_KEY = 'ludo-mela:room'
+
 // Firebase drops undefined values, empty arrays and nulls; strip them going in, put them back coming out.
 export const clean = (s: GameState) => JSON.parse(JSON.stringify(s)) as GameState
 

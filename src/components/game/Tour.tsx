@@ -9,7 +9,7 @@ import { TRACK, YARD_ORIGIN, type Color } from '#/game/board'
 
 const DONE_KEY = 'ludo-mela:tour-done'
 
-/** True until the player has finished or skipped the tour once on this device. */
+/** True until the tour has been shown once on this device (finished, skipped or left halfway). */
 export function tourPending() {
   try {
     return localStorage.getItem(DONE_KEY) !== '1'
@@ -68,12 +68,13 @@ export function Tour({ color, arrows, onClose }: Props) {
     return () => window.removeEventListener('resize', measure)
   }, [i]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const finish = () => {
+  // Seen once is enough: mark it done as soon as it opens, so leaving halfway doesn't bring it back.
+  useEffect(() => {
     try {
       localStorage.setItem(DONE_KEY, '1')
     } catch {}
-    onClose()
-  }
+  }, [])
+  const finish = onClose
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && finish()
     window.addEventListener('keydown', onKey)

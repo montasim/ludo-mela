@@ -8,6 +8,7 @@
 //   createdAt: server time
 //   seats/<color>: { uid, name }
 //   online/<uid>: true        while that player's app is open (removed on disconnect)
+//   standIn/<color>: true     the computer plays this seat while its player is offline
 //   state: GameState          once the host starts
 import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, signInAnonymously } from 'firebase/auth'
@@ -25,6 +26,8 @@ export type Room = {
   rules: Rules
   seats: Partial<Record<Color, Seat>>
   online: Record<string, boolean>
+  /** Seats the computer plays while their player is offline (the players chose to). */
+  standIn: Partial<Record<Color, boolean>>
   state: GameState | null
 }
 
@@ -68,12 +71,15 @@ export const cleanCode = (s: string) =>
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, CODE_LENGTH)
 
-/** Make a room and take its first seat. Returns the room code. */
+/** A seat's name when its player hasn't picked one: Player 1, Player 2… by seat. */
+export const defaultName = (count: 2 | 3 | 4, color: Color) => `Player ${SEATS[count].indexOf(color) + 1}`
+
+/** Make a room and take its first seat. `name` may be blank. Returns the room code. */
 export async function createRoom(name: string, count: 2 | 3 | 4, rules: Rules): Promise<string> {
   const uid = await signIn()
   for (let tries = 0; tries < 5; tries++) {
     const code = newCode()
-    const seat: Seat = { uid, name }
+    const seat: Seat = { uid, name: name || defaultName(count, SEATS[count][0]) }
     const made = await runTransaction(ref(database(), `rooms/${code}`), (cur) =>
       cur ? undefined : { host: uid, count, rules, createdAt: serverTimestamp(), seats: { [SEATS[count][0]]: seat } },
     )
@@ -91,10 +97,43 @@ export async function joinRoom(code: string, name: string): Promise<Color> {
   if (mine) return mine
   if (room.state) throw new Error('That game has already started')
   for (const color of SEATS[room.count]) {
-    const r = await runTransaction(ref(database(), `rooms/${code}/seats/${color}`), (cur) => (cur ? undefined : { uid, name }))
-    if (r.committed) return color
+    try {
+      const r = await runTransaction(ref(database(), `rooms/${code}/seats/${color}`), (cur) => (cur ? undefined : { uid, name: name || defaultName(room.count, color) }))
+      if (r.committed) return color
+    } catch (e) {
+      // The rules refuse a second seat: another join from this phone got one first.
+      const now = await readRoom(code)
+      const got = now && seatOf(now, uid)
+      if (got) return got
+      throw e
+    }
   }
   throw new Error('That room is full')
+}
+
+/** Rename your seat in the lobby. */
+export async function renameSeat(code: string, color: Color, name: string) {
+  await set(ref(database(), `rooms/${code}/seats/${color}/name`), name)
+}
+
+/** Host only: how many seats the game has. */
+export async function setSeatCount(code: string, count: 2 | 3 | 4) {
+  await set(ref(database(), `rooms/${code}/count`), count)
+}
+
+/** Host only, in the lobby: change the game rules (e.g. arrow shortcuts). */
+export async function setRoomRules(code: string, rules: Rules) {
+  await set(ref(database(), `rooms/${code}/rules`), rules)
+}
+
+/** Host only: close the room (everyone still in it sees that it closed). */
+export async function closeRoom(code: string) {
+  await set(ref(database(), `rooms/${code}`), null)
+}
+
+/** Let the computer play an offline player's seat (on), or hand it back to them (off). */
+export async function setStandIn(code: string, color: Color, on: boolean) {
+  await set(ref(database(), `rooms/${code}/standIn/${color}`), on ? true : null)
 }
 
 /** Give up a seat in the lobby (before the game starts). */
@@ -165,6 +204,7 @@ function toRoom(code: string, v: any): Room {
     rules: { arrows: !!v.rules?.arrows },
     seats: v.seats ?? {},
     online: v.online ?? {},
+    standIn: v.standIn ?? {},
     state: v.state ? fromStored(v.state) : null,
   }
 }

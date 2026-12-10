@@ -76,7 +76,7 @@ export function PlayerPanel({ color, name, seat, place, isTurn, cpu, away, side,
           {name}
           {place && <span className="ml-1 rounded-full px-1.5 py-px text-xs text-white" style={{ background: p.base }}>{ORDINAL[place]}</span>}
         </div>
-        {isTurn && hint && <div className="text-xs leading-tight font-semibold text-muted-foreground">{hint}</div>}
+        {isTurn && hint && <div className="truncate text-xs leading-tight font-semibold text-muted-foreground">{hint}</div>}
         {away && !isTurn && <div className="text-xs leading-tight font-semibold text-muted-foreground">Offline</div>}
         {isTurn && bank && <div className={cn(side === 'right' && 'flex justify-end')}>{bank}</div>}
       </div>

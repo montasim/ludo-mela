@@ -97,12 +97,16 @@ describe.skipIf(!process.env.RULES_TEST)('database rules', () => {
       rooms.push(c)
       await set(room(c, host), { host: host.uid, count: 4, seats: { red: { uid: host.uid, name: 'Host' } } })
       await ok(set(room(c, friend, '/seats/green'), { uid: friend.uid, name: 'Friend' }))
+      await denied(set(room(c, friend, '/seats/yellow'), { uid: friend.uid, name: 'Friend' })) // one seat each
       await denied(set(room(c, stranger, '/seats/yellow'), { uid: friend.uid, name: 'Fake' }))
       await denied(set(room(c, stranger, '/seats/green'), { uid: stranger.uid, name: 'Thief' }))
       await denied(set(room(c, stranger, '/seats/red'), { uid: stranger.uid, name: 'Thief' }))
       await denied(set(room(c, stranger, '/seats/purple'), { uid: stranger.uid, name: 'X' }))
       await denied(set(room(c, stranger, '/seats/blue'), { uid: stranger.uid, name: 'A name far too long' }))
-      await denied(set(room(c, friend, '/seats/green/name'), 'Renamed'))
+      // Renaming: only your own seat, and you can't hand it to someone else.
+      await ok(set(room(c, friend, '/seats/green/name'), 'Renamed'))
+      await denied(set(room(c, stranger, '/seats/green/name'), 'Hacked'))
+      await denied(set(room(c, friend, '/seats/green/uid'), stranger.uid))
       // Leaving: only your own seat.
       await denied(remove(room(c, stranger, '/seats/green')))
       await ok(remove(room(c, friend, '/seats/green')))
@@ -110,6 +114,7 @@ describe.skipIf(!process.env.RULES_TEST)('database rules', () => {
     it('refuses new seats once the game has started', async () => {
       const { c } = await started()
       await denied(set(room(c, stranger, '/seats/green'), { uid: stranger.uid, name: 'Late' }))
+      await denied(set(room(c, friend, '/seats/yellow/name'), 'Too late')) // names are fixed once playing
     })
   })
 
@@ -178,6 +183,50 @@ describe.skipIf(!process.env.RULES_TEST)('database rules', () => {
       await denied(set(room(c, friend, '/state'), clean(s)))
       await ok(set(room(c, host, '/state'), clean(s)))
       await denied(set(room(c, friend, '/state'), clean(s))) // a rematch is the host's call
+    })
+    it('lets only the host change the room rules', async () => {
+      const c = code()
+      rooms.push(c)
+      await set(room(c, host), { host: host.uid, count: 2, rules: { arrows: true }, seats: { red: { uid: host.uid, name: 'Host' } } })
+      await set(room(c, friend, '/seats/yellow'), { uid: friend.uid, name: 'Friend' })
+      await denied(set(room(c, friend, '/rules'), { arrows: false }))
+      await denied(set(room(c, stranger, '/rules'), { arrows: false }))
+      await ok(set(room(c, host, '/rules'), { arrows: false }))
+    })
+    it('lets the other players hand an offline player to the computer, and nobody else', async () => {
+      const { c } = await started()
+      await denied(set(room(c, stranger, '/standIn/red'), true))
+      await denied(set(room(c, nobody, '/standIn/red'), true))
+      await denied(set(room(c, friend, '/standIn/red'), 'yes'))
+      await ok(set(room(c, friend, '/standIn/red'), true))
+      await ok(remove(room(c, host, '/standIn/red'))) // the player taking their seat back
+    })
+    it('lets a player move for an offline player only once the computer stands in', async () => {
+      const { c, s } = await started() // the host's (red's) turn, and the host's app is closed
+      await denied(set(room(c, friend, '/state'), clean(roll(s, 4))))
+      await set(room(c, friend, '/standIn/red'), true)
+      await ok(set(room(c, friend, '/state'), clean(roll(s, 4))))
+      await denied(set(room(c, stranger, '/state'), clean(roll(roll(s, 4), 2))))
+    })
+    it('refuses moving for a player who is still online, stand-in or not', async () => {
+      const { c, s } = await started()
+      await set(room(c, host, `/online/${host.uid}`), true)
+      await set(room(c, friend, '/standIn/red'), true)
+      await denied(set(room(c, friend, '/state'), clean(roll(s, 4))))
+    })
+    it('lets any player in the game move for a bot', async () => {
+      const c = code()
+      rooms.push(c)
+      await set(room(c, host), { host: host.uid, count: 3, seats: { red: { uid: host.uid, name: 'Host' } } })
+      await set(room(c, friend, '/seats/yellow'), { uid: friend.uid, name: 'Friend' })
+      const s = { ...newGame([
+        { color: 'red', name: 'Host', uid: host.uid },
+        { color: 'green', name: 'Bot 2', cpu: true },
+        { color: 'yellow', name: 'Friend', uid: friend.uid },
+      ]), turn: 1 }
+      await set(room(c, host, '/state'), clean(s))
+      await denied(set(room(c, stranger, '/state'), clean(roll(s, 3))))
+      await ok(set(room(c, friend, '/state'), clean(roll(s, 3))))
     })
     it('lets the host move for bots and skip players at any time', async () => {
       const { c, s } = await friendsTurn()

@@ -7,6 +7,7 @@ import { TokenArt } from '#/art/TokenArt'
 import { Button } from '#/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '#/components/ui/dialog'
 import { COLORS } from '#/game/board'
+import { cn } from 'cn'
 
 const Star = () => (
   <svg viewBox="0 0 20 20" className="size-full" aria-hidden>
@@ -51,20 +52,43 @@ const RULES: { art: ReactNode; title: string; text: string }[] = [
   { art: <DiceFace value={3} />, title: 'Roll again', text: 'A 6 lets you roll again straight away; when you stop rolling, move with each of your dice. Capturing, an arrow shortcut, or bringing a token home earns another roll. But three 6s in a row and you lose your turn!' },
 ]
 
-/** "How to play" button that opens the illustrated rules as a game-style card. `compact` shows just the icon. */
-export function HowToPlay({ compact = false }: { compact?: boolean }) {
+/** The illustrated rules, shared by the How to play page and the in-game card. */
+export function RuleList({ className }: { className?: string }) {
+  return (
+    <ol className={cn('space-y-3.5', className)}>
+      {RULES.map((r, i) => {
+        const p = PALETTE[COLORS[i % 4]]
+        return (
+          <li key={r.title} className="relative flex items-start gap-3 rounded-2xl border-2 p-3 pl-4" style={{ background: `${p.light}99`, borderColor: p.light }}>
+            <span
+              className="absolute -top-2 -left-1.5 grid size-6 place-items-center rounded-full font-display text-sm shadow-[0_2px_0_rgba(0,0,0,0.18)]"
+              style={{ background: p.base, color: p.ink }}
+              aria-hidden
+            >
+              {i + 1}
+            </span>
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white p-1.5 shadow-[0_3px_0_rgba(46,31,22,0.1)]">{r.art}</span>
+            <div>
+              <h3 className="font-display text-lg leading-tight" style={{ color: p.dark }}>
+                {r.title}
+              </h3>
+              <p className="mt-0.5 text-sm font-medium text-foreground/75">{r.text}</p>
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** In a game: a button that opens the rules as a card, so nobody has to leave the game to read them. */
+export function HowToPlay() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        {compact ? (
-          <Button variant="chunky" size="round" aria-label="How to play">
-            <HugeiconsIcon icon={HelpCircleIcon} />
-          </Button>
-        ) : (
-          <Button variant="chunky" size="lg" className="h-12 text-base">
-            <HugeiconsIcon icon={HelpCircleIcon} /> How to play
-          </Button>
-        )}
+        <Button variant="chunky" size="round" aria-label="How to play">
+          <HugeiconsIcon icon={HelpCircleIcon} />
+        </Button>
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
@@ -80,29 +104,7 @@ export function HowToPlay({ compact = false }: { compact?: boolean }) {
           Pass the phone around. When your yard glows, it's your turn: tap the dice!
         </DialogDescription>
 
-        <ol className="mt-3 space-y-3.5 overflow-y-auto px-4 pt-2 pb-4">
-          {RULES.map((r, i) => {
-            const p = PALETTE[COLORS[i % 4]]
-            return (
-              <li key={r.title} className="relative flex items-start gap-3 rounded-2xl border-2 p-3 pl-4" style={{ background: `${p.light}99`, borderColor: p.light }}>
-                <span
-                  className="absolute -top-2 -left-1.5 grid size-6 place-items-center rounded-full font-display text-sm shadow-[0_2px_0_rgba(0,0,0,0.18)]"
-                  style={{ background: p.base, color: p.ink }}
-                  aria-hidden
-                >
-                  {i + 1}
-                </span>
-                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white p-1.5 shadow-[0_3px_0_rgba(46,31,22,0.1)]">{r.art}</span>
-                <div>
-                  <h3 className="font-display text-lg leading-tight" style={{ color: p.dark }}>
-                    {r.title}
-                  </h3>
-                  <p className="mt-0.5 text-sm font-medium text-foreground/75">{r.text}</p>
-                </div>
-              </li>
-            )
-          })}
-        </ol>
+        <RuleList className="mt-3 overflow-y-auto px-4 pt-2 pb-4" />
 
         <div className="border-t-2 border-[#f0e3cc] p-4">
           <DialogClose asChild>

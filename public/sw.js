@@ -1,6 +1,6 @@
 // Minimal offline support: pages are network-first (fresh when online, cached copy when offline);
 // built assets (hashed filenames) and icons are cache-first.
-const CACHE = 'ludo-mela-v2'
+const CACHE = 'ludo-mela-v3'
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/sfx/dice-roll-1.mp3', '/sfx/dice-roll-2.mp3', '/sfx/dice-roll-3.mp3'])))
@@ -23,11 +23,14 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone()
-          caches.open(CACHE).then((c) => c.put('/', copy))
+          // Each page under its own path (an invite's ?room= is dropped), so offline /settings isn't the home page.
+          if (res.ok) {
+            const copy = res.clone()
+            caches.open(CACHE).then((c) => c.put(url.pathname, copy))
+          }
           return res
         })
-        .catch(() => caches.match('/')),
+        .catch(async () => (await caches.match(url.pathname)) || caches.match('/')),
     )
     return
   }

@@ -35,7 +35,9 @@ Requires Node 24.
 ## Screens
 
 - A loading screen while fonts and sounds download.
-- A short guided tour on the first game on each device (it can be skipped).
+- A short guided tour on the first game on each device. It shows once, whether it is finished, skipped or left halfway.
+- An install banner on the home screen (an Install button where the browser offers one, Share → Add to Home Screen on iPhone).
+- How to play and Settings pages; in a game, How to play opens as a card instead.
 - Each player sits above or below the board, with the dice next to whoever is playing and the turn clock as a ring around their avatar.
 
 ## Rules
@@ -44,5 +46,6 @@ Requires Node 24.
 - A 6 rolls again straight away; once the rolling stops, you move with each dice, in the order you pick. A capture, an arrow shortcut, or bringing a token home earns another roll. Three 6s in a row lose the turn and the banked dice.
 - Arrow shortcuts (switch on the home screen): land exactly on an arrow's tail to slide to its head. A rounded arrow takes its own color straight into the home lane.
 - Once the first dice is rolled, each roll and each move has 40 seconds; when time runs out the turn passes on. Pausing stops the clock, and the game is saved so it can be resumed later.
+- Online, if a player goes offline the game waits for them; the others can let the computer play their seat until they return. An unfinished online game can be resumed from the home screen.
 - Landing on an opponent sends it back to its yard, except on start squares and stars (safe).
 - An exact roll is needed to reach home. The game ends when only one player is left.

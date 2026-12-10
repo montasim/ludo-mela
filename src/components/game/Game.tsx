@@ -1,4 +1,4 @@
-import { CrownIcon, DiceIcon, Home01Icon, PauseIcon, PlayIcon, Refresh01Icon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { CrownIcon, DiceIcon, Home01Icon, PauseIcon, PlayIcon, Refresh01Icon, RoboticIcon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -26,17 +26,21 @@ const PAUSE_MS = 900
 const CPU_MS = 750
 /** Seconds a player has to roll, and again to move. */
 const TURN_SECONDS = 40
-/** Online: extra seconds the host waits before skipping an offline player's turn. */
-const GRACE = 5
+/** Online: how long a player has to be gone before the others are asked what to do (a locked phone blips). */
+const AWAY_MS = 3000
 
 /** An online game, seen from this phone. */
 export type OnlineInfo = {
-  /** Seats this phone plays: its own, plus the bots on the host's phone. */
+  /** Seats this phone plays: its own, plus the computer's seats if this phone runs the computer. */
   mine: Color[]
-  /** The host plays the bots and skips players who went offline. */
+  /** The host restarts the game and starts rematches. */
   host: boolean
   /** Players whose app is closed or offline. */
   away: Color[]
+  /** Seats the computer plays: bots, and offline players the others handed to the computer. */
+  computer: Color[]
+  /** Hand an offline player's seat to the computer. */
+  onStandIn: (color: Color) => void
 }
 
 type Props = { state: GameState; onChange: (s: GameState) => void; onExit: () => void; online?: OnlineInfo }
@@ -53,7 +57,17 @@ export function Game({ state, onChange, onExit, online }: Props) {
   /** This phone makes the moves for the current player (always, in a pass-the-phone game). */
   const canControl = (online?.mine ?? COLORS).includes(current.color)
   /** The computer is playing this turn: taps on the dice and tokens are ignored. */
-  const cpuTurn = !!current.cpu && state.phase !== 'over'
+  const cpuTurn = (!!current.cpu || !!online?.computer.includes(current.color)) && state.phase !== 'over'
+  const away = online?.away ?? []
+  /** Online: the player whose turn it is has gone, and nobody has handed their seat to the computer. */
+  const awayTurn = away.includes(current.color) && !cpuTurn && state.phase !== 'over'
+  const [askAway, setAskAway] = useState(false)
+  useEffect(() => {
+    setAskAway(false)
+    if (!awayTurn) return
+    const t = setTimeout(() => setAskAway(true), AWAY_MS)
+    return () => clearTimeout(t)
+  }, [awayTurn, current.color])
   /** A person on this phone is playing this turn. */
   const humanTurn = canControl && !cpuTurn && state.phase !== 'over'
   const legal = rolling || busy || halted || !humanTurn ? [] : legalMoves(state)
@@ -167,7 +181,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
     if (spots.size !== 1 || new Set(state.bank).size > 1) return
     const id = setTimeout(() => pick(moves[0]), 450)
     return () => clearTimeout(id)
-  }, [state.seq, busy, rolling, halted]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.seq, busy, rolling, halted, humanTurn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
@@ -183,24 +197,27 @@ export function Game({ state, onChange, onExit, online }: Props) {
           }
     const id = setTimeout(act, CPU_MS)
     return () => clearTimeout(id)
-  }, [state.seq, busy, rolling, halted]) // eslint-disable-line react-hooks/exhaustive-deps
+    // cpuTurn/canControl too: online, a seat can be handed to the computer (or this phone can start
+    // running it) in the middle of a turn, with no move to wake this up.
+  }, [state.seq, busy, rolling, halted, cpuTurn, canControl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Turn timer: each roll and each move gets TURN_SECONDS. The clock stops while the game is paused
   // or a token is moving; when it runs out the turn goes to the next player. It only starts once
   // someone has rolled: a fresh game (seq 0, nothing played yet) waits as long as the players like.
-  // Online, each phone skips its own turns; the host also skips a player who stopped answering.
+  // Online, each phone skips its own turns. A player who went offline isn't skipped: the game waits
+  // for them, and the others can hand their seat to the computer.
   const [left, setLeft] = useState(TURN_SECONDS)
   const started = state.seq > 0
-  const ticking = started && state.phase !== 'over' && !halted && !busy && !rolling && !cpuTurn
+  const ticking = started && state.phase !== 'over' && !halted && !busy && !rolling && !cpuTurn && !awayTurn
   useEffect(() => setLeft(TURN_SECONDS), [state.seq])
   useEffect(() => {
     if (!ticking) return
-    const id = setInterval(() => setLeft((l) => Math.max(-GRACE, l - 1)), 1000)
+    const id = setInterval(() => setLeft((l) => Math.max(0, l - 1)), 1000)
     return () => clearInterval(id)
   }, [ticking, state.seq])
   useEffect(() => {
     if (!ticking) return
-    if ((left <= 0 && canControl) || (left <= -GRACE && online?.host)) change(timeOut(state))
+    if (left <= 0 && canControl) change(timeOut(state))
   }, [left]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pause by itself when the player switches apps or locks the phone (not online: the game goes on).
@@ -247,7 +264,6 @@ export function Game({ state, onChange, onExit, online }: Props) {
 
   const bank = state.phase === 'over' ? [] : (state.bank ?? [])
   const usable = rolling || busy || halted || !humanTurn ? [] : usableDice(state)
-  const away = online?.away ?? []
   const hint = rolling
     ? 'Rolling…'
     : cpuTurn
@@ -289,43 +305,46 @@ export function Game({ state, onChange, onExit, online }: Props) {
   )
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[860px] flex-col gap-3 py-3 sm:px-3">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[860px] flex-col gap-3 py-3 sm:px-3 [@media(max-height:620px)]:gap-1 [@media(max-height:620px)]:py-1">
       <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2 px-2 sm:px-0">
         <Button data-tour="pause" variant="chunky" size="round" onClick={() => setPaused(true)} aria-label="Pause game">
           <HugeiconsIcon icon={PauseIcon} />
         </Button>
         <h1 className="text-center font-display text-2xl text-foreground [text-shadow:0_2px_0_#e4d0ad]">Ludo Mela</h1>
         <div className="flex justify-end gap-2">
-          <HowToPlay compact />
+          <HowToPlay />
           <SoundButton />
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col justify-center gap-2 pb-2">
-        {/* Board as big as the screen allows: full width on phones, capped by height on wide screens. */}
-        <div className="mx-auto flex w-full max-w-[calc(100dvh-14rem)] flex-col gap-2">
+      <div className="flex flex-1 flex-col justify-center gap-2 pb-2 [@media(max-height:620px)]:pb-0">
+        {/* Board as big as the screen allows: always full width on phones (even short ones like the iPhone SE,
+            where the page scrolls a little), capped by height on wider screens. */}
+        <div className="mx-auto flex w-full flex-col gap-2 sm:max-w-[calc(100dvh-14rem)]">
           {rows.map((row, r) => (
-            <div key={r} className={cn('grid grid-cols-2 gap-2 px-2 sm:px-1', r === 1 && 'order-last')}>
+            // The panel whose turn it is takes the free width (it also shows the dice); the other keeps what it needs.
+            <div key={r} className={cn('flex justify-between gap-2 px-2 sm:px-1', r === 1 && 'order-last')}>
               {row.map((c, k) => {
                 const seat = state.players.findIndex((p) => p.color === c)
                 if (seat < 0) return <div key={c} className="h-12" />
                 const isTurn = c === current.color && state.phase !== 'over'
                 return (
+                  <div key={c} className={cn('min-w-0', isTurn ? 'flex-1' : 'max-w-[45%]', k === 1 && 'flex justify-end')}>
                   <PlayerPanel
-                    key={c}
                     color={c}
                     name={state.players[seat].name}
                     seat={seat + 1}
                     place={state.winners.indexOf(c) + 1 || null}
                     isTurn={isTurn}
-                    cpu={!!state.players[seat].cpu}
+                    cpu={!!state.players[seat].cpu || !!online?.computer.includes(c)}
                     away={away.includes(c)}
                     side={k === 0 ? 'left' : 'right'}
                     dice={isTurn ? dice : null}
                     hint={hint}
                     bank={isTurn ? banked : null}
-                    clock={started && !cpuTurn ? Math.max(0, left) / TURN_SECONDS : null}
+                    clock={started && !cpuTurn && !awayTurn ? left / TURN_SECONDS : null}
                   />
+                  </div>
                 )
               })}
             </div>
@@ -342,6 +361,33 @@ export function Game({ state, onChange, onExit, online }: Props) {
                 className="pointer-events-none absolute inset-x-0 top-1/2 z-50 mx-auto w-fit max-w-[85%] -translate-y-1/2 rounded-full bg-foreground/90 px-4 py-2 text-center text-sm font-semibold text-white shadow-lg"
               >
                 {toast.text}
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {askAway && online && (
+              <motion.div
+                key="away"
+                role="alertdialog"
+                aria-labelledby="away-title"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                className="game-panel absolute inset-x-0 top-1/2 z-50 mx-auto grid w-[min(85%,20rem)] -translate-y-1/2 gap-3 px-5 py-4 text-center"
+              >
+                <div className="mx-auto size-12 opacity-60 grayscale">
+                  <Avatar color={current.color} seat={state.turn + 1} />
+                </div>
+                <div>
+                  <p id="away-title" className="font-display text-xl" style={{ color: PALETTE[current.color].dark }}>
+                    {current.name} went offline
+                  </p>
+                  <p className="text-sm font-semibold text-muted-foreground">The game waits for them to come back.</p>
+                </div>
+                <Button variant="play" size="lg" className="h-12 text-base" onClick={() => online.onStandIn(current.color)}>
+                  <HugeiconsIcon icon={RoboticIcon} /> Let the computer play
+                </Button>
+                <p className="text-xs font-semibold text-muted-foreground">They take their seat back when they return.</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -416,7 +462,7 @@ function PauseDialog({ open, online, onResume, onRestart, onExit }: PauseProps) 
           </DialogTitle>
           <DialogDescription className="font-semibold">
             {online
-              ? 'The game goes on for everyone else. Open the room link again to come back to your seat.'
+              ? 'The game goes on while this menu is open. Leaving is fine: your seat waits, and Back to your online game on the home screen brings you back.'
               : 'Your game is saved. Come back any time and pick up where you left off.'}
           </DialogDescription>
         </DialogHeader>

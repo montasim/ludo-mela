@@ -9,6 +9,7 @@
 //   seats/<color>: { uid, name }
 //   online/<uid>: true        while that player's app is open (removed on disconnect)
 //   standIn/<color>: true     the computer plays this seat while its player is offline
+//   paused: { by, name }      someone paused the game for everyone
 //   state: GameState          once the host starts
 import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, signInAnonymously } from 'firebase/auth'
@@ -28,6 +29,8 @@ export type Room = {
   online: Record<string, boolean>
   /** Seats the computer plays while their player is offline (the players chose to). */
   standIn: Partial<Record<Color, boolean>>
+  /** Who paused the game for everyone, or null while it runs. */
+  paused: { by: string; name: string } | null
   state: GameState | null
 }
 
@@ -136,6 +139,11 @@ export async function setStandIn(code: string, color: Color, on: boolean) {
   await set(ref(database(), `rooms/${code}/standIn/${color}`), on ? true : null)
 }
 
+/** Pause the game for everyone (any player), or resume it (null). */
+export async function setPaused(code: string, by: { uid: string; name: string } | null) {
+  await set(ref(database(), `rooms/${code}/paused`), by && { by: by.uid, name: by.name.slice(0, 14) })
+}
+
 /** Give up a seat in the lobby (before the game starts). */
 export async function leaveSeat(code: string, color: Color) {
   await set(ref(database(), `rooms/${code}/seats/${color}`), null)
@@ -205,6 +213,7 @@ function toRoom(code: string, v: any): Room {
     seats: v.seats ?? {},
     online: v.online ?? {},
     standIn: v.standIn ?? {},
+    paused: v.paused?.by ? { by: v.paused.by, name: String(v.paused.name ?? '') } : null,
     state: v.state ? fromStored(v.state) : null,
   }
 }

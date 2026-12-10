@@ -30,7 +30,7 @@ export type GameState = {
   lastRoll?: number
   /** Rolled dice not used yet. A 6 rolls again at once; the moves come when the rolling is done. */
   bank?: number[]
-  /** Extra rolls earned by captures, arrow shortcuts and tokens reaching home, taken once the bank is used up. */
+  /** Extra rolls earned by captures, arrow shortcuts and tokens reaching home: taken when the bank is used up, or earlier if the player likes. */
   bonus?: number
   phase: 'roll' | 'move' | 'over'
   sixes: number
@@ -113,8 +113,13 @@ function nextDie(s: GameState): GameState {
   return passTurn({ ...s, bank: [] }, null)
 }
 
+/** True when the player may roll now: the roll phase, or an earned bonus roll while dice are still banked. */
+export const canRollNow = (s: GameState) => s.phase === 'roll' || (s.phase === 'move' && (s.bonus ?? 0) > 0)
+
 export function roll(prev: GameState, value: number): GameState {
-  if (prev.phase !== 'roll') throw new Error('Not time to roll')
+  if (!canRollNow(prev)) throw new Error('Not time to roll')
+  // Taking a bonus roll early: it starts a fresh run of rolls, and the banked dice wait their turn.
+  if (prev.phase === 'move') prev = { ...prev, phase: 'roll', bonus: (prev.bonus ?? 0) - 1, sixes: 0 }
   if (!Number.isInteger(value) || value < 1 || value > 6) throw new Error('Dice must be 1–6')
   const name = prev.players[prev.turn].name
   const bank = [...(prev.bank ?? []), value]

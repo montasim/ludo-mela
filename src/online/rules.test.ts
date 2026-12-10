@@ -193,6 +193,16 @@ describe.skipIf(!process.env.RULES_TEST)('database rules', () => {
       await denied(set(room(c, stranger, '/rules'), { arrows: false }))
       await ok(set(room(c, host, '/rules'), { arrows: false }))
     })
+    it('lets the players pause for everyone, in their own name, and any of them resume', async () => {
+      const { c } = await started()
+      await denied(set(room(c, stranger, '/paused'), { by: stranger.uid, name: 'Stranger' }))
+      await denied(set(room(c, nobody, '/paused'), { by: 'x', name: 'Nobody' }))
+      await denied(set(room(c, friend, '/paused'), { by: host.uid, name: 'Host' })) // not in someone else's name
+      await denied(set(room(c, friend, '/paused'), { by: friend.uid, name: 'A name far too long to show' }))
+      await ok(set(room(c, friend, '/paused'), { by: friend.uid, name: 'Friend' }))
+      await denied(remove(room(c, stranger, '/paused')))
+      await ok(remove(room(c, host, '/paused'))) // anyone in the game resumes
+    })
     it('lets the other players hand an offline player to the computer, and nobody else', async () => {
       const { c } = await started()
       await denied(set(room(c, stranger, '/standIn/red'), true))

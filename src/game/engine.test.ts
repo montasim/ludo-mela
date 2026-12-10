@@ -72,6 +72,18 @@ describe('rules', () => {
     const twoSixes = roll(roll(roll(withTokens(two(), { red: [10, YARD, YARD, YARD] }), 6), 6), 2)
     expect(diceFor(twoSixes, 0)).toEqual([6, 2]) // each different number once
   })
+  it('lets the player take an earned bonus roll before moving the banked dice', () => {
+    const s: GameState = { ...withTokens(two(), { red: [10, YARD, YARD, YARD] }), phase: 'move', dice: 6, bank: [6], bonus: 1 }
+    expect(() => roll({ ...s, bonus: 0 }, 3)).toThrow() // no bonus: move first
+    const three = roll(s, 3)
+    expect(three.bank).toEqual([6, 3]) // the new roll joins the banked dice
+    expect(three.bonus).toBe(0)
+    expect(three.phase).toBe('move')
+    const six = roll(s, 6)
+    expect(six.bank).toEqual([6, 6])
+    expect(six.phase).toBe('roll') // a 6 rolls again, as always
+    expect(six.sixes).toBe(1) // a fresh run: two more 6s before the turn is lost
+  })
   it('takes an earned roll once the banked dice are used', () => {
     // red at 2 rolls 6 then 3: the 3 captures yellow on shared cell 5; the 6 is still to come
     const s = roll(roll(withTokens(two(), { red: [2, YARD, YARD, YARD], yellow: [31, YARD, YARD, YARD] }), 6), 3)

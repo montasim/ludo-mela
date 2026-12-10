@@ -23,6 +23,7 @@ import {
   sendState,
   setRoomRules,
   setSeatCount,
+  setPaused,
   setStandIn,
   signIn,
   startGame,
@@ -146,6 +147,11 @@ export function Online({ create, joinCode, onExit }: Props) {
             away,
             computer,
             onStandIn: (c) => void setStandIn(room.code, c, true).catch(() => {}),
+            pausedBy: room.paused ? (room.paused.by === uid ? 'You' : room.paused.name || 'A player') : null,
+            onPause: (on) => {
+              const name = players.find((p) => p.uid === uid)?.name ?? 'A player'
+              void setPaused(room.code, on ? { uid, name } : null).catch(() => {})
+            },
           }}
           onChange={(next) => {
             setMine(next)

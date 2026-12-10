@@ -9,7 +9,7 @@ import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '#/components/ui/dialog'
 import { sfx } from '#/art/sounds'
 import { COLORS, FINISH, type Color } from '#/game/board'
-import { chooseDie, diceFor, legalMoves, movableTokens, move, newGame, roll, timeOut, usableDice, type GameState } from '#/game/engine'
+import { canRollNow, chooseDie, diceFor, legalMoves, movableTokens, move, newGame, roll, timeOut, usableDice, type GameState } from '#/game/engine'
 import { useRules } from '#/game/settings'
 import { chooseMove } from '#/game/ai'
 import { Board, STEP, moveDuration, slideStart, walkSteps } from './Board'
@@ -41,6 +41,10 @@ export type OnlineInfo = {
   computer: Color[]
   /** Hand an offline player's seat to the computer. */
   onStandIn: (color: Color) => void
+  /** Who paused the game for everyone (their name), or null while it runs. */
+  pausedBy: string | null
+  /** Pause the game for everyone, or resume it. */
+  onPause: (on: boolean) => void
 }
 
 type Props = { state: GameState; onChange: (s: GameState) => void; onExit: () => void; online?: OnlineInfo }
@@ -52,7 +56,13 @@ export function Game({ state, onChange, onExit, online }: Props) {
   const [paused, setPaused] = useState(false)
   const [touring, setTouring] = useState(() => !online && state.seq === 0 && tourPending())
   // Online, the game goes on for everyone else while this phone has its menu open.
-  const halted = online ? false : paused || touring
+  // Online, a pause stops every phone: clocks, the computer players and taps on the board.
+  const halted = online ? !!online.pausedBy : paused || touring
+  // Someone else resumed while this phone had the menu open: close it.
+  const pausedOnline = !!online?.pausedBy
+  useEffect(() => {
+    if (online && !pausedOnline) setPaused(false)
+  }, [pausedOnline]) // eslint-disable-line react-hooks/exhaustive-deps
   const current = state.players[state.turn]
   /** This phone makes the moves for the current player (always, in a pass-the-phone game). */
   const canControl = (online?.mine ?? COLORS).includes(current.color)
@@ -96,7 +106,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
   }
 
   const doRoll = () => {
-    if (rolling || busy || halted || state.phase !== 'roll') return
+    if (rolling || busy || halted || !canRollNow(state)) return
     clearTimeout(bonusTimer.current)
     setBonus(null)
     setRolling(true)
@@ -162,12 +172,13 @@ export function Game({ state, onChange, onExit, online }: Props) {
       else if (m.to === FINISH) sfx.home(arrive)
       const done = moveDuration(m) * 1000
       wait(done + 150)
-      // Same player rolls again: say why, once the move has finished.
-      if (state.phase === 'roll' && sameTurn) {
+      // Same player rolls again (now, or whenever they like with dice still banked): say why, once the move has finished.
+      if (sameTurn && (state.phase === 'roll' || (state.bonus ?? 0) > (prev.bonus ?? 0))) {
         const reason = m.captured.length ? 'Captured a token' : m.to === FINISH ? 'A token made it home' : m.shortcut ? 'Arrow shortcut!' : 'Bonus roll'
         showBonus({ id: state.seq, color: m.color, reason }, done)
       }
-    } else if (prev.phase === 'roll' && state.dice !== null) {
+    } else if ((prev.phase === 'roll' || (state.bonus ?? 0) < (prev.bonus ?? 0)) && state.dice !== null) {
+      // (A bonus roll can also be taken in the move phase, before the banked dice are used.)
       // A roll. One from another phone tumbles briefly here too.
       const tumble = local ? 0 : ROLL_MS
       if (!local) {
@@ -193,7 +204,8 @@ export function Game({ state, onChange, onExit, online }: Props) {
     const moves = legalMoves(state)
     const spots = new Set(moves.map((i) => state.tokens[current.color][i]))
     // With different dice banked the player chooses the order, so don't move for them.
-    if (spots.size !== 1 || new Set(state.bank).size > 1) return
+    // With a bonus roll to take, rolling first is a choice too.
+    if (spots.size !== 1 || new Set(state.bank).size > 1 || (state.bonus ?? 0) > 0) return
     const id = setTimeout(() => pick(moves[0]), 450)
     return () => clearTimeout(id)
   }, [state.seq, busy, rolling, halted, humanTurn]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -268,7 +280,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
         key={current.color}
         value={state.lastRoll ?? state.dice}
         rolling={rolling}
-        canRoll={state.phase === 'roll' && !busy && !rolling && !halted && humanTurn}
+        canRoll={canRollNow(state) && !busy && !rolling && !halted && humanTurn}
         onRoll={doRoll}
         label={current.name}
       />
@@ -288,7 +300,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
     : state.phase === 'roll'
       ? bank.length ? 'Roll again' : 'Tap the dice'
       : state.phase === 'move'
-        ? 'Pick a token'
+        ? (state.bonus ?? 0) > 0 ? 'Roll bonus or move' : 'Pick a token'
         : ''
 
   /** Dice rolled but not used yet; in the move phase tap one to move with it. */
@@ -322,7 +334,10 @@ export function Game({ state, onChange, onExit, online }: Props) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[860px] flex-col gap-3 py-3 sm:px-3 [@media(max-height:620px)]:gap-1 [@media(max-height:620px)]:py-1">
       <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2 px-2 sm:px-0">
-        <Button data-tour="pause" variant="chunky" size="round" onClick={() => setPaused(true)} aria-label="Pause game">
+        <Button data-tour="pause" variant="chunky" size="round" onClick={() => {
+            setPaused(true)
+            online?.onPause(true)
+          }} aria-label="Pause game">
           <HugeiconsIcon icon={PauseIcon} />
         </Button>
         <h1 className="text-center font-display text-2xl text-foreground [text-shadow:0_2px_0_#e4d0ad]">Ludo Mela</h1>
@@ -380,6 +395,32 @@ export function Game({ state, onChange, onExit, online }: Props) {
             )}
           </AnimatePresence>
           <AnimatePresence>
+            {online?.pausedBy && !paused && state.phase !== 'over' && (
+              <motion.div
+                key="paused"
+                role="alertdialog"
+                aria-labelledby="paused-title"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                className="game-panel absolute inset-x-0 top-1/2 z-50 mx-auto grid w-[min(85%,20rem)] -translate-y-1/2 gap-3 px-5 py-4 text-center"
+              >
+                <span className="mx-auto grid size-12 place-items-center rounded-full bg-secondary text-foreground">
+                  <HugeiconsIcon icon={PauseIcon} size={24} />
+                </span>
+                <div>
+                  <p id="paused-title" className="font-display text-xl">
+                    {online.pausedBy} paused the game
+                  </p>
+                  <p className="text-sm font-semibold text-muted-foreground">The clocks are stopped for everyone.</p>
+                </div>
+                <Button variant="play" size="lg" className="h-12 text-base" onClick={() => online.onPause(false)}>
+                  <HugeiconsIcon icon={PlayIcon} /> Resume
+                </Button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
             {choosing && (
               <motion.div
                 key="choose"
@@ -414,7 +455,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
             )}
           </AnimatePresence>
           <AnimatePresence>
-            {askAway && online && (
+            {askAway && online && !halted && (
               <motion.div
                 key="away"
                 role="alertdialog"
@@ -471,7 +512,10 @@ export function Game({ state, onChange, onExit, online }: Props) {
       <PauseDialog
         open={paused && state.phase !== 'over'}
         online={!!online}
-        onResume={() => setPaused(false)}
+        onResume={() => {
+          setPaused(false)
+          online?.onPause(false)
+        }}
         onRestart={
           online && !online.host
             ? undefined
@@ -479,6 +523,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
                 if (!confirm(`Restart this game from the beginning${online ? ' for everyone' : ''}?`)) return
                 change(newGame(state.players, state.rules ?? rules))
                 setPaused(false)
+                online?.onPause(false)
               }
         }
         onExit={onExit}
@@ -511,13 +556,13 @@ function PauseDialog({ open, online, onResume, onRestart, onExit }: PauseProps) 
           </DialogTitle>
           <DialogDescription className="font-semibold">
             {online
-              ? 'The game goes on while this menu is open. Leaving is fine: your seat waits, and Back to your online game on the home screen brings you back.'
+              ? 'The game is paused for everyone until someone resumes. You can leave: your seat waits, and Back to your online game on the home screen brings you back.'
               : 'Your game is saved. Come back any time and pick up where you left off.'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
           <Button variant="play" size="game" onClick={onResume} autoFocus>
-            <HugeiconsIcon icon={PlayIcon} /> {online ? 'Back to the game' : 'Resume'}
+            <HugeiconsIcon icon={PlayIcon} /> Resume
           </Button>
           <div className={cn('grid gap-3', onRestart && 'grid-cols-2')}>
             {onRestart && (

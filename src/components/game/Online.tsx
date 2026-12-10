@@ -23,6 +23,7 @@ import {
   sendState,
   setRoomRules,
   setSeatCount,
+  sendChat,
   setPaused,
   setStandIn,
   signIn,
@@ -152,6 +153,9 @@ export function Online({ create, joinCode, onExit }: Props) {
               const name = players.find((p) => p.uid === uid)?.name ?? 'A player'
               void setPaused(room.code, on ? { uid, name } : null).catch(() => {})
             },
+            uid,
+            chat: room.chat,
+            onChat: (text) => void sendChat(room.code, uid, text).catch(() => {}),
           }}
           onChange={(next) => {
             setMine(next)

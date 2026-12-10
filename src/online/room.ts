@@ -10,16 +10,21 @@
 //   online/<uid>: true        while that player's app is open (removed on disconnect)
 //   standIn/<color>: true     the computer plays this seat while its player is offline
 //   paused: { by, name }      someone paused the game for everyone
+//   chat/<id>: { uid, text, at }  players' messages; name and color come from the game's players
 //   state: GameState          once the host starts
 import { initializeApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, onAuthStateChanged, signInAnonymously } from 'firebase/auth'
-import { getDatabase, onDisconnect, onValue, ref, runTransaction, serverTimestamp, set, type Database } from 'firebase/database'
+import { getDatabase, onDisconnect, onValue, push, ref, runTransaction, serverTimestamp, set, type Database } from 'firebase/database'
 import { SEATS, type Color } from '#/game/board'
 import { newGame, type GameState, type Player, type Rules } from '#/game/engine'
 import { firebaseConfig } from './config'
 import { clean, fromStored } from './stored'
 
 export type Seat = { uid: string; name: string }
+export type ChatMessage = { id: string; uid: string; text: string; at: number }
+/** Longest chat message, in characters (the database rules allow the same). */
+export const CHAT_MAX = 80
+const CHAT_KEEP = 40
 export type Room = {
   code: string
   host: string
@@ -31,6 +36,8 @@ export type Room = {
   standIn: Partial<Record<Color, boolean>>
   /** Who paused the game for everyone, or null while it runs. */
   paused: { by: string; name: string } | null
+  /** The latest chat messages, oldest first. */
+  chat: ChatMessage[]
   state: GameState | null
 }
 
@@ -144,6 +151,12 @@ export async function setPaused(code: string, by: { uid: string; name: string } 
   await set(ref(database(), `rooms/${code}/paused`), by && { by: by.uid, name: by.name.slice(0, 14) })
 }
 
+/** Send a chat message to everyone in the game. */
+export async function sendChat(code: string, uid: string, text: string) {
+  const t = text.replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX)
+  if (t) await push(ref(database(), `rooms/${code}/chat`), { uid, text: t, at: serverTimestamp() })
+}
+
 /** Give up a seat in the lobby (before the game starts). */
 export async function leaveSeat(code: string, color: Color) {
   await set(ref(database(), `rooms/${code}/seats/${color}`), null)
@@ -214,6 +227,10 @@ function toRoom(code: string, v: any): Room {
     online: v.online ?? {},
     standIn: v.standIn ?? {},
     paused: v.paused?.by ? { by: v.paused.by, name: String(v.paused.name ?? '') } : null,
+    chat: Object.entries(v.chat ?? {})
+      .map(([id, m]: [string, any]) => ({ id, uid: String(m.uid), text: String(m.text ?? ''), at: Number(m.at) || 0 }))
+      .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1))
+      .slice(-CHAT_KEEP),
     state: v.state ? fromStored(v.state) : null,
   }
 }

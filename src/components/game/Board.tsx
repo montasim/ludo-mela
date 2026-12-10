@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useAnimate, useReducedMotion } from 'motion/re
 import { useLayoutEffect, useRef } from 'react'
 import { BoardArt } from '#/art/BoardArt'
 import { BoardFrame } from '#/art/BoardFrame'
+import { useBoardTheme } from '#/art/theme'
 import { PALETTE } from '#/art/palette'
 import { TokenArt } from '#/art/TokenArt'
 import { COLORS, YARD, YARD_ORIGIN, pathPoints, slidePoints, tokenPoint, type Color } from '#/game/board'
@@ -187,14 +188,14 @@ function LandingMarkers({ state, movable, onPick }: Pick<BoardProps, 'state' | '
   })
 }
 
-type YardProps = { color: Color; inGame: boolean; isTurn: boolean }
+type YardProps = { color: Color; inGame: boolean; isTurn: boolean; surface: string }
 
 /** A glow around the yard whose turn it is; seats not in this game fade out. */
-function Yard({ color, inGame, isTurn }: YardProps) {
+function Yard({ color, inGame, isTurn, surface }: YardProps) {
   const [r, c] = YARD_ORIGIN[color]
   const p = PALETTE[color]
   const box = { left: `${((c + 0.12) / 15) * 100}%`, top: `${((r + 0.12) / 15) * 100}%`, width: `${(5.76 / 15) * 100}%`, height: `${(5.76 / 15) * 100}%` }
-  if (!inGame) return <div className="pointer-events-none absolute rounded-[4.5%] bg-[#fffcf7]/65" style={box} />
+  if (!inGame) return <div className="pointer-events-none absolute rounded-[4.5%] opacity-65" style={{ ...box, background: surface }} />
   if (!isTurn) return null
   return (
     <motion.div
@@ -223,13 +224,14 @@ export function Board({ state, movable, onPick, ghosts = movable, onGhost = onPi
     }),
   )
 
+  const surface = useBoardTheme().surface
   return (
     // @container lets text inside scale with the board (cqw units), so it fits on any screen.
     <BoardFrame>
     <div data-tour="board" className="@container relative aspect-square w-full overflow-visible rounded-xl">
       <BoardArt arrows={!!state.rules?.arrows} />
       {COLORS.map((c) => {
-        return <Yard key={c} color={c} inGame={active.includes(c)} isTurn={c === turnColor && state.phase !== 'over'} />
+        return <Yard key={c} color={c} inGame={active.includes(c)} isTurn={c === turnColor && state.phase !== 'over'} surface={surface} />
       })}
       <AnimatePresence>{ghosts.length > 0 && <LandingMarkers state={state} movable={ghosts} onPick={onGhost} />}</AnimatePresence>
       {tokens.map((t) => {

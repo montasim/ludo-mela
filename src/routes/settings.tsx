@@ -1,7 +1,8 @@
-import { ArrowLeft01Icon, ArrowUpRight01Icon, CodeIcon, FavouriteIcon, InformationCircleIcon, VolumeHighIcon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, ArrowUpRight01Icon, CodeIcon, FavouriteIcon, InformationCircleIcon, PaintBrush01Icon, VolumeHighIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { SoundControls } from '#/components/game/SoundControls'
+import { ThemePicker } from '#/components/game/ThemePicker'
 import { Button } from '#/components/ui/button'
 
 export const Route = createFileRoute('/settings')({
@@ -27,6 +28,13 @@ function SettingsPage() {
           <HugeiconsIcon icon={VolumeHighIcon} size={18} /> Sound
         </h2>
         <SoundControls />
+      </section>
+
+      <section className="game-panel relative px-5 pt-8 pb-5" aria-labelledby="theme-heading">
+        <h2 id="theme-heading" className="ribbon absolute -top-4 left-1/2 -translate-x-1/2">
+          <HugeiconsIcon icon={PaintBrush01Icon} size={18} /> Themes
+        </h2>
+        <ThemePicker />
       </section>
 
       <section className="game-panel relative grid gap-4 px-5 pt-8 pb-5" aria-labelledby="about-heading">

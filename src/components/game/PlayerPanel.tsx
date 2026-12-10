@@ -36,7 +36,8 @@ export function PlayerPanel({ color, name, seat, place, isTurn, cpu, away, side,
   const low = clock !== null && clock <= 0.25
   const ring = isTurn ? (low ? '#d93f4c' : p.base) : '#e7d8bf'
   return (
-    <div className={cn('flex min-w-0 items-center gap-2', side === 'right' && 'flex-row-reverse text-right')}>
+    // On desktop the panel sits in a narrow column beside the board: name and hint wrap under the avatar and dice.
+    <div className={cn('flex min-w-0 items-center gap-2 lg:flex-wrap', side === 'right' && 'flex-row-reverse text-right')}>
       <motion.div
         className={cn('relative size-12 shrink-0 rounded-full p-[3px] shadow-[0_3px_0_#e0caa5]', away && 'opacity-45 grayscale')}
         style={{ background: isTurn && clock !== null ? `conic-gradient(${ring} ${clock * 360}deg, #f1e5d0 0)` : ring }}
@@ -71,7 +72,7 @@ export function PlayerPanel({ color, name, seat, place, isTurn, cpu, away, side,
           </motion.div>
         )}
       </AnimatePresence>
-      <div className="min-w-0">
+      <div className="min-w-0 lg:basis-full">
         <div className="truncate text-sm font-extrabold" style={{ color: p.dark }}>
           {name}
           {place && <span className="ml-1 rounded-full px-1.5 py-px text-xs text-white" style={{ background: p.base }}>{ORDINAL[place]}</span>}

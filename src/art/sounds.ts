@@ -238,6 +238,12 @@ export const sfx = {
       pop(0, 420, 900, 0.1, 0.07)
       pop(0.09, 520, 1100, 0.08, 0.07)
     }),
+  /** Chat message from another player: a soft two-note chime, quieter than the game sounds. */
+  chat: () =>
+    play(() => {
+      tone(E6, 0, 0.12, { type: 'sine', gain: 0.05 })
+      tone(A5, 0.08, 0.2, { type: 'sine', gain: 0.045 })
+    }),
   /** Winner: a cheerful fanfare with a trill at the end. */
   win: (at: number) => {
     play(() => {

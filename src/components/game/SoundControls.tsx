@@ -3,7 +3,6 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useEffect, useState } from 'react'
 import { sfx, updateSoundSettings, useSoundSettings } from '#/art/sounds'
 import { Button } from '#/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '#/components/ui/popover'
 import { Slider } from '#/components/ui/slider'
 import { Switch } from '#/components/ui/switch'
 
@@ -52,22 +51,5 @@ export function SoundControls() {
         <Switch id="vibrate" checked={vibrate && canVibrate} disabled={!canVibrate} onCheckedChange={(v) => updateSoundSettings({ vibrate: v })} />
       </div>
     </div>
-  )
-}
-
-/** Speaker button that opens the sound settings. */
-export function SoundButton() {
-  const { volume } = useSoundSettings()
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="chunky" size="round" aria-label="Sound settings">
-          <HugeiconsIcon icon={volumeIcon(volume)} />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="game-panel w-72 rounded-[1.5rem] border-[3px] border-[#f0e3cc] p-5">
-        <SoundControls />
-      </PopoverContent>
-    </Popover>
   )
 }

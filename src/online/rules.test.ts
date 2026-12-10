@@ -4,7 +4,7 @@
 // @vitest-environment node
 import { deleteApp, initializeApp, type FirebaseApp } from 'firebase/app'
 import { getAuth, signInAnonymously } from 'firebase/auth'
-import { get, getDatabase, ref, remove, set, update } from 'firebase/database'
+import { get, getDatabase, ref, remove, serverTimestamp, set, update } from 'firebase/database'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { newGame, roll, type GameState } from '#/game/engine'
 import { firebaseConfig } from './config'
@@ -193,6 +193,22 @@ describe.skipIf(!process.env.RULES_TEST)('database rules', () => {
       await denied(set(room(c, stranger, '/rules'), { arrows: false }))
       await ok(set(room(c, host, '/rules'), { arrows: false }))
     })
+    it('lets the players chat in their own name, briefly, and never rewrite a message', async () => {
+      const { c } = await started()
+      const msg = (u: User, text: unknown, by = u.uid) => ({ uid: by, text, at: serverTimestamp() })
+      await denied(set(room(c, stranger, '/chat/m0'), msg(stranger, 'hi')))
+      await denied(set(room(c, nobody, '/chat/m0'), msg(nobody, 'hi', 'x')))
+      await denied(set(room(c, friend, '/chat/m0'), msg(friend, 'hi', host.uid))) // not as someone else
+      await denied(set(room(c, friend, '/chat/m0'), msg(friend, '')))
+      await denied(set(room(c, friend, '/chat/m0'), msg(friend, 'x'.repeat(81))))
+      await denied(set(room(c, friend, '/chat/m0'), { uid: friend.uid, text: 'hi', at: 1 })) // server time only
+      await ok(set(room(c, friend, '/chat/m1'), msg(friend, 'Nice move!')))
+      await ok(set(room(c, host, '/chat/m2'), msg(host, 'x'.repeat(80))))
+      await denied(set(room(c, friend, '/chat/m1'), msg(friend, 'edited')))
+      await denied(remove(room(c, friend, '/chat/m1')))
+      expect((await get(room(c, stranger, '/chat/m1'))).val().text).toBe('Nice move!')
+    })
+
     it('lets the players pause for everyone, in their own name, and any of them resume', async () => {
       const { c } = await started()
       await denied(set(room(c, stranger, '/paused'), { by: stranger.uid, name: 'Stranger' }))

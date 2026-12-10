@@ -18,7 +18,9 @@ import { DiceFace } from '#/art/DiceFace'
 import { HowToPlay } from './HowToPlay'
 import { PlayerPanel } from './PlayerPanel'
 import { Tour, tourPending } from './Tour'
-import { SoundButton } from './SoundControls'
+import { SettingsButton } from './SettingsButton'
+import { Chat } from './Chat'
+import type { ChatMessage } from '#/online/room'
 
 const ROLL_MS = 650
 const PAUSE_MS = 900
@@ -45,6 +47,10 @@ export type OnlineInfo = {
   pausedBy: string | null
   /** Pause the game for everyone, or resume it. */
   onPause: (on: boolean) => void
+  /** This player's id, the room's chat, and sending a message. */
+  uid: string
+  chat: ChatMessage[]
+  onChat: (text: string) => void
 }
 
 type Props = { state: GameState; onChange: (s: GameState) => void; onExit: () => void; online?: OnlineInfo }
@@ -332,34 +338,44 @@ export function Game({ state, onChange, onExit, online }: Props) {
   )
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[860px] flex-col gap-3 py-3 sm:px-3 [@media(max-height:620px)]:gap-1 [@media(max-height:620px)]:py-1">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[860px] lg:max-w-[calc(100dvh+16rem)] flex-col gap-3 py-3 sm:px-3 [@media(max-height:620px)]:gap-1 [@media(max-height:620px)]:py-1">
       <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2 px-2 sm:px-0">
-        <Button data-tour="pause" variant="chunky" size="round" onClick={() => {
-            setPaused(true)
-            online?.onPause(true)
-          }} aria-label="Pause game">
-          <HugeiconsIcon icon={PauseIcon} />
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            data-tour="pause"
+            variant="chunky"
+            size="round"
+            onClick={() => {
+              setPaused(true)
+              online?.onPause(true)
+            }}
+            aria-label="Pause game"
+          >
+            <HugeiconsIcon icon={PauseIcon} />
+          </Button>
+          {online && <Chat messages={online.chat} me={online.uid} players={state.players} onSend={online.onChat} />}
+        </div>
         <h1 className="text-center font-display text-2xl text-foreground [text-shadow:0_2px_0_#e4d0ad]">Ludo Mela</h1>
         <div className="flex justify-end gap-2">
           <HowToPlay />
-          <SoundButton />
+          <SettingsButton />
         </div>
       </header>
 
       <div className="flex flex-1 flex-col justify-center gap-2 pb-2 [@media(max-height:620px)]:pb-0">
         {/* Board as big as the screen allows: always full width on phones (even short ones like the iPhone SE,
-            where the page scrolls a little), capped by height on wider screens. */}
-        <div className="mx-auto flex w-full flex-col gap-2 sm:max-w-[calc(100dvh-14rem)]">
+            where the page scrolls a little), capped by height on wider screens. On desktop the players move to the
+            board's corners, so the board can take nearly the whole height. */}
+        <div className="mx-auto flex w-full flex-col gap-2 sm:max-w-[calc(100dvh-14rem)] lg:grid lg:w-auto lg:max-w-none lg:grid-cols-[8.5rem_auto_8.5rem] lg:grid-rows-2 lg:gap-x-4 lg:gap-y-0">
           {rows.map((row, r) => (
             // The panel whose turn it is takes the free width (it also shows the dice); the other keeps what it needs.
-            <div key={r} className={cn('flex justify-between gap-2 px-2 sm:px-1', r === 1 && 'order-last')}>
+            <div key={r} className={cn('flex justify-between gap-2 px-2 sm:px-1 lg:contents', r === 1 && 'order-last')}>
               {row.map((c, k) => {
                 const seat = state.players.findIndex((p) => p.color === c)
-                if (seat < 0) return <div key={c} className="h-12" />
+                if (seat < 0) return <div key={c} className="h-12 lg:hidden" />
                 const isTurn = c === current.color && state.phase !== 'over'
                 return (
-                  <div key={c} className={cn('min-w-0', isTurn ? 'flex-1' : 'max-w-[45%]', k === 1 && 'flex justify-end')}>
+                  <div key={c} className={cn('min-w-0 lg:max-w-none', isTurn ? 'flex-1' : 'max-w-[45%]', k === 1 && 'flex justify-end lg:col-start-3', k === 0 && 'lg:col-start-1', r === 0 ? 'lg:row-start-1 lg:self-start' : 'lg:row-start-2 lg:self-end')}>
                   <PlayerPanel
                     color={c}
                     name={state.players[seat].name}
@@ -379,7 +395,7 @@ export function Game({ state, onChange, onExit, online }: Props) {
               })}
             </div>
           ))}
-          <div className="relative">
+          <div className="relative lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:w-[min(calc(100dvh-6rem),calc(100vw-21rem))]">
           <Board state={state} movable={legal} onPick={tapToken} ghosts={ghosts} onGhost={(t) => pick(t)} />
           <AnimatePresence>
             {toast && (

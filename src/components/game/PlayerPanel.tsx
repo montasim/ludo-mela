@@ -1,3 +1,5 @@
+import { RoboticIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { Avatar } from '#/art/Avatar'
@@ -14,6 +16,8 @@ type Props = {
   /** Finishing place once all four tokens are home. */
   place: number | null
   isTurn: boolean
+  /** The computer plays this seat: a small robot badge on the avatar. */
+  cpu?: boolean
   /** Which side of the screen: the avatar sits at the outer edge, the dice next to it. */
   side: 'left' | 'right'
   dice: ReactNode
@@ -25,7 +29,7 @@ type Props = {
 }
 
 /** A player above or below the board: avatar with the turn clock as a ring, name, and the dice on their turn. */
-export function PlayerPanel({ color, name, seat, place, isTurn, side, dice, hint, bank, clock }: Props) {
+export function PlayerPanel({ color, name, seat, place, isTurn, cpu, side, dice, hint, bank, clock }: Props) {
   const p = PALETTE[color]
   const low = clock !== null && clock <= 0.25
   const ring = isTurn ? (low ? '#d93f4c' : p.base) : '#e7d8bf'
@@ -40,6 +44,15 @@ export function PlayerPanel({ color, name, seat, place, isTurn, side, dice, hint
         <div className="size-full rounded-full bg-white p-[2px]">
           <Avatar color={color} seat={seat} />
         </div>
+        {cpu && (
+          <span
+            className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border-2 border-white shadow"
+            style={{ background: p.base, color: p.ink }}
+            title="Played by the computer"
+          >
+            <HugeiconsIcon icon={RoboticIcon} size={12} />
+          </span>
+        )}
       </motion.div>
       <AnimatePresence>
         {isTurn && dice && (

@@ -11,6 +11,7 @@ import { sfx } from '#/art/sounds'
 import { COLORS, FINISH, type Color } from '#/game/board'
 import { chooseDie, legalMoves, move, newGame, roll, timeOut, usableDice, type GameState } from '#/game/engine'
 import { useRules } from '#/game/settings'
+import { chooseMove } from '#/game/ai'
 import { Board, STEP, moveDuration, slideStart, walkSteps } from './Board'
 import { Dice } from './Dice'
 import { DiceFace } from '#/art/DiceFace'
@@ -21,6 +22,8 @@ import { SoundButton } from './SoundControls'
 
 const ROLL_MS = 650
 const PAUSE_MS = 900
+/** How long the computer "thinks" before each roll or move. */
+const CPU_MS = 750
 /** Seconds a player has to roll, and again to move. */
 const TURN_SECONDS = 40
 
@@ -33,8 +36,10 @@ export function Game({ state, onChange, onExit }: Props) {
   const [paused, setPaused] = useState(false)
   const [touring, setTouring] = useState(() => state.seq === 0 && tourPending())
   const halted = paused || touring
-  const legal = rolling || busy || halted ? [] : legalMoves(state)
   const current = state.players[state.turn]
+  /** The computer is playing this turn: taps on the dice and tokens are ignored. */
+  const cpuTurn = !!current.cpu && state.phase !== 'over'
+  const legal = rolling || busy || halted || cpuTurn ? [] : legalMoves(state)
   const rules = useRules()
 
   // The Settings switch applies to the game in progress too (and to games saved before it existed).
@@ -60,7 +65,7 @@ export function Game({ state, onChange, onExit }: Props) {
       setRolling(false)
       if (value === 6 && next.turn === state.turn) {
         sfx.six()
-        showBonus({ id: next.seq, color: current.color, reason: 'You rolled a 6' }, 0)
+        showBonus({ id: next.seq, color: current.color, reason: 'Rolled a 6' }, 0)
       }
       if (next.turn !== state.turn) {
         sfx.noMove()
@@ -70,9 +75,10 @@ export function Game({ state, onChange, onExit }: Props) {
     }, ROLL_MS)
   }
 
-  const pick = (token: number) => {
-    if (busy || rolling || halted || !legalMoves(state).includes(token)) return
-    const next = move(state, token)
+  /** `from` lets the computer pick its die and its token in one go. */
+  const pick = (token: number, from: GameState = state) => {
+    if (busy || rolling || halted || !legalMoves(from).includes(token)) return
+    const next = move(from, token)
     const m = next.lastMove!
     const steps = walkSteps(m)
     const slide = slideStart(m)
@@ -87,7 +93,7 @@ export function Game({ state, onChange, onExit }: Props) {
     // Same player rolls again: say why, once the move has finished.
     if (next.phase === 'roll' && next.turn === state.turn) {
       const reason = m.captured.length
-        ? 'You captured a token'
+        ? 'Captured a token'
         : m.to === FINISH
           ? 'A token made it home'
           : m.shortcut
@@ -111,7 +117,7 @@ export function Game({ state, onChange, onExit }: Props) {
 
   // Auto-move when every legal choice leads to the same result (e.g. one movable token).
   useEffect(() => {
-    if (busy || rolling || halted || state.phase !== 'move') return
+    if (busy || rolling || halted || cpuTurn || state.phase !== 'move') return
     const moves = legalMoves(state)
     const spots = new Set(moves.map((i) => state.tokens[current.color][i]))
     // With different dice banked the player chooses the order, so don't move for them.
@@ -122,12 +128,26 @@ export function Game({ state, onChange, onExit }: Props) {
 
   useEffect(() => () => clearTimeout(timer.current), [])
 
+  // The computer's turn: roll, then make the best move it can see, with a short pause before each.
+  useEffect(() => {
+    if (!cpuTurn || busy || rolling || halted) return
+    const act =
+      state.phase === 'roll'
+        ? doRoll
+        : () => {
+            const { die, token } = chooseMove(state)
+            pick(token, die === state.dice ? state : chooseDie(state, die))
+          }
+    const id = setTimeout(act, CPU_MS)
+    return () => clearTimeout(id)
+  }, [state.seq, busy, rolling, halted]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Turn timer: each roll and each move gets TURN_SECONDS. The clock stops while the game is paused
   // or a token is moving; when it runs out the turn goes to the next player. It only starts once
   // someone has rolled: a fresh game (seq 0, nothing played yet) waits as long as the players like.
   const [left, setLeft] = useState(TURN_SECONDS)
   const started = state.seq > 0
-  const ticking = started && state.phase !== 'over' && !halted && !busy && !rolling
+  const ticking = started && state.phase !== 'over' && !halted && !busy && !rolling && !cpuTurn
   useEffect(() => setLeft(TURN_SECONDS), [state.seq])
   useEffect(() => {
     if (!ticking) return
@@ -173,7 +193,7 @@ export function Game({ state, onChange, onExit }: Props) {
         key={current.color}
         value={state.dice}
         rolling={rolling}
-        canRoll={state.phase === 'roll' && !busy && !rolling && !halted}
+        canRoll={state.phase === 'roll' && !busy && !rolling && !halted && !cpuTurn}
         onRoll={doRoll}
         label={current.name}
       />
@@ -183,9 +203,11 @@ export function Game({ state, onChange, onExit }: Props) {
   const rows: Color[][] = [[COLORS[0], COLORS[1]], [COLORS[3], COLORS[2]]]
 
   const bank = state.phase === 'over' ? [] : (state.bank ?? [])
-  const usable = rolling || busy || halted ? [] : usableDice(state)
+  const usable = rolling || busy || halted || cpuTurn ? [] : usableDice(state)
   const hint = rolling
     ? 'Rolling…'
+    : cpuTurn
+      ? 'Thinking…'
     : state.phase === 'roll'
       ? bank.length ? 'Roll again' : 'Tap the dice'
       : state.phase === 'move'
@@ -221,7 +243,7 @@ export function Game({ state, onChange, onExit }: Props) {
   )
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[860px] flex-col gap-3 px-1 py-3 sm:px-3">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[860px] flex-col gap-3 py-3 sm:px-3">
       <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2 px-2 sm:px-0">
         <Button data-tour="pause" variant="chunky" size="round" onClick={() => setPaused(true)} aria-label="Pause game">
           <HugeiconsIcon icon={PauseIcon} />
@@ -250,11 +272,12 @@ export function Game({ state, onChange, onExit }: Props) {
                     seat={seat + 1}
                     place={state.winners.indexOf(c) + 1 || null}
                     isTurn={isTurn}
+                    cpu={!!state.players[seat].cpu}
                     side={k === 0 ? 'left' : 'right'}
                     dice={isTurn ? dice : null}
                     hint={hint}
                     bank={isTurn ? banked : null}
-                    clock={started ? left / TURN_SECONDS : null}
+                    clock={started && !cpuTurn ? left / TURN_SECONDS : null}
                   />
                 )
               })}

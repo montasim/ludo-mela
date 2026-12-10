@@ -1,4 +1,4 @@
-import { GlobeIcon, PlayIcon, Settings01Icon, UserGroupIcon } from '@hugeicons/core-free-icons'
+import { GlobeIcon, PlayIcon, RoboticIcon, Settings01Icon, UserGroupIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Link } from '@tanstack/react-router'
 import { motion } from 'motion/react'
@@ -19,8 +19,11 @@ export function Setup({ onStart, onResume }: Props) {
   const [count, setCount] = useState<2 | 3 | 4>(4)
   // Only names the players typed; untouched seats are numbered by seat, so 2 players are always Player 1 and 2.
   const [typed, setTyped] = useState<Partial<Record<Color, string>>>({})
+  // Seats the computer plays. Player 1 starts as a person; tap the icon beside a name to switch.
+  const [cpu, setCpu] = useState<Partial<Record<Color, boolean>>>({})
   const seats = SEATS[count]
-  const nameOf = (c: Color) => typed[c] ?? `Player ${seats.indexOf(c) + 1}`
+  const nameOf = (c: Color) => typed[c] ?? `${cpu[c] ? 'Bot' : 'Player'} ${seats.indexOf(c) + 1}`
+  const people = seats.filter((c) => !cpu[c]).length
   const { arrows } = useRules()
 
   return (
@@ -87,9 +90,22 @@ export function Setup({ onStart, onResume }: Props) {
                 className="h-11 w-full rounded-2xl border-[3px] bg-white px-3 font-bold shadow-[inset_0_2px_0_rgba(46,31,22,0.05)] outline-none focus:bg-[#fffdf8]"
                 style={{ borderColor: PALETTE[c].light, color: PALETTE[c].dark }}
               />
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!cpu[c]}
+                aria-label={`${PALETTE[c].label} is played by the computer`}
+                title={cpu[c] ? 'Computer plays this seat' : 'A person plays this seat'}
+                onClick={() => setCpu({ ...cpu, [c]: !cpu[c] })}
+                className="grid size-11 shrink-0 place-items-center rounded-2xl border-[3px] bg-white shadow-[0_3px_0_#e0caa5] transition-colors active:translate-y-[2px] active:shadow-[0_1px_0_#e0caa5]"
+                style={cpu[c] ? { background: PALETTE[c].base, borderColor: PALETTE[c].base, color: PALETTE[c].ink } : { borderColor: PALETTE[c].light, color: PALETTE[c].dark }}
+              >
+                <HugeiconsIcon icon={cpu[c] ? RoboticIcon : UserIcon} size={20} />
+              </button>
             </motion.li>
           ))}
         </ul>
+        <p className="mt-2 text-center text-xs font-semibold text-muted-foreground">Tap the icon to let the computer play a seat.</p>
 
         <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-secondary px-4 py-3">
           <label htmlFor="arrows" className="font-bold">
@@ -104,9 +120,9 @@ export function Setup({ onStart, onResume }: Props) {
         variant="play"
         size="game"
         className="mt-1 w-full"
-        onClick={() => onStart(seats.map((c, i) => ({ color: c, name: nameOf(c).trim() || `Player ${i + 1}` })))}
+        onClick={() => onStart(seats.map((c, i) => ({ color: c, name: nameOf(c).trim() || `Player ${i + 1}`, ...(cpu[c] && { cpu: true }) })))}
       >
-        <HugeiconsIcon icon={PlayIcon} /> Play — pass the phone
+        <HugeiconsIcon icon={PlayIcon} /> {people > 1 ? 'Play — pass the phone' : people === 1 ? 'Play vs computer' : 'Watch the computers'}
       </Button>
 
       <Button variant="chunky" size="lg" className="relative h-12 w-full text-base" disabled>

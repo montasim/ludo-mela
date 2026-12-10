@@ -1,6 +1,6 @@
 # Ludo Mela
 
-Ludo for 2–4 players, pass-the-phone on one device. Installable as a PWA. Online play (Firebase) comes later.
+Ludo for 2–4 players, pass-the-phone on one device, with any seat played by the computer. Installable as a PWA. Online play (Firebase) comes later.
 
 **Play it: https://ludo-mela.netlify.app**
 

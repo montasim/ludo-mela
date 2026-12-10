@@ -1,9 +1,9 @@
 // Minimal offline support: pages are network-first (fresh when online, cached copy when offline);
 // built assets (hashed filenames) and icons are cache-first.
-const CACHE = 'ludo-mela-v1'
+const CACHE = 'ludo-mela-v2'
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg'])))
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/sfx/dice-roll-1.mp3', '/sfx/dice-roll-2.mp3', '/sfx/dice-roll-3.mp3'])))
   self.skipWaiting()
 })
 

@@ -6,3 +6,15 @@
   NODE_VERSION = "24"
   # Nitro builds the server as a Netlify function (into .netlify/functions-internal)
   NITRO_PRESET = "netlify"
+
+# Browsers expect this type for the PWA manifest (Netlify would send application/octet-stream).
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+
+# Always check for a new service worker, so updates reach installed apps.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

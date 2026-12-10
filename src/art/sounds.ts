@@ -55,9 +55,14 @@ function bus() {
     limiter.ratio.value = 8
     master.connect(limiter).connect(ctx.destination)
   }
-  if (ctx.state === 'suspended') void ctx.resume()
+  // iPhones report 'interrupted' after a call or a trip to the home screen, not only 'suspended'.
+  if (ctx.state !== 'running') void ctx.resume()
   return { a: ctx, out: master! }
 }
+
+// Wake the sound up on the first tap after coming back to the app (installed apps get paused often).
+if (typeof window !== 'undefined')
+  window.addEventListener('pointerdown', () => ctx && ctx.state !== 'running' && void ctx.resume(), { capture: true })
 
 type ToneOpts = {
   type?: OscillatorType

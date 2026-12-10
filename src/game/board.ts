@@ -107,6 +107,21 @@ export const CORNER_TAILS = new Set(
 )
 export const UTURN_TAIL = LAST_TRACK - 2
 
+/**
+ * The points a token glides through when it takes the arrow from its tail `via`: straight across
+ * a corner arrow, or around the rounded arrow (same frame as the drawing in BoardArt's TurnArrow).
+ */
+export function slidePoints(color: Color, via: number, token: number): Point[] {
+  if (via !== UTURN_TAIL) return [tokenPoint(color, via, token), tokenPoint(color, via + 1, token)]
+  const last = TRACK[(START[color] + LAST_TRACK) % TRACK_LEN]
+  const prev = TRACK[(START[color] + LAST_TRACK - 1) % TRACK_LEN]
+  const [hr, hc] = HOME_COLUMN[color][0]
+  const d = [hc - last[1], hr - last[0]]
+  const s = [last[1] - prev[1], last[0] - prev[0]]
+  const at = (x: number, y: number) => ({ x: s[0] * x + d[0] * y + hc + 0.5, y: s[1] * x + d[1] * y + hr + 0.5 })
+  return [at(-1, 0), at(-1, -0.5), at(-0.5, -1), at(0, -0.5), at(0, 0)]
+}
+
 /** Where a token that lands on `pos` ends up when arrow shortcuts are on (null: no arrow there). */
 export function arrowJump(color: Color, pos: number): number | null {
   if (pos === UTURN_TAIL) return LAST_TRACK + 1

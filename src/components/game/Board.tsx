@@ -6,21 +6,29 @@ import { BoardArt } from '#/art/BoardArt'
 import { BoardFrame } from '#/art/BoardFrame'
 import { PALETTE } from '#/art/palette'
 import { TokenArt } from '#/art/TokenArt'
-import { COLORS, YARD, YARD_ORIGIN, pathPoints, tokenPoint, type Color } from '#/game/board'
+import { COLORS, YARD, YARD_ORIGIN, pathPoints, slidePoints, tokenPoint, type Color } from '#/game/board'
 import { previewMove, type GameState, type LastMove } from '#/game/engine'
 
 /** Seconds a token spends on each square while walking. */
 export const STEP = 0.17
 const CAPTURE_FLIGHT = 0.55
+/** An arrow shortcut: a short pause on the tail, then the glide to the head. */
+const SLIDE_PAUSE = 0.15
+const SLIDE = 0.5
 
 const pct = (v: number) => `${((v - 0.5) / 15) * 100}%`
 
 /** How long the last move's animation runs, so the UI can wait before the next action. */
 export function moveDuration(m: LastMove | null) {
   if (!m) return 0
-  const steps = m.from === YARD ? 1 : m.to - m.from
-  return steps * STEP + (m.captured.length ? CAPTURE_FLIGHT : 0)
+  return walkSteps(m) * STEP + (m.via !== undefined ? SLIDE_PAUSE + SLIDE : 0) + (m.captured.length ? CAPTURE_FLIGHT : 0)
 }
+
+/** Squares the token hops along before any arrow slide. */
+export const walkSteps = (m: LastMove) => (m.from === YARD ? 1 : (m.via ?? m.to) - m.from)
+
+/** Seconds into the move when the arrow slide starts (null: no slide). */
+export const slideStart = (m: LastMove) => (m.via === undefined ? null : walkSteps(m) * STEP + SLIDE_PAUSE)
 
 type TokenProps = {
   color: Color
@@ -29,10 +37,12 @@ type TokenProps = {
   stack: { i: number; n: number }
   movable: boolean
   delay: number
+  /** Set when this token's last move took an arrow from this tail square. */
+  via?: number
   onPick: () => void
 }
 
-function Token({ color, index, pos, stack, movable, delay, onPick }: TokenProps) {
+function Token({ color, index, pos, stack, movable, delay, via, onPick }: TokenProps) {
   const [scope, animate] = useAnimate<HTMLButtonElement>()
   const calm = useReducedMotion() // reduce-motion: slide without the hop
   const prev = useRef(pos)
@@ -42,30 +52,45 @@ function Token({ color, index, pos, stack, movable, delay, onPick }: TokenProps)
     const from = prev.current
     prev.current = pos
     if (from === pos || !scope.current) return
-    const pts = pathPoints(color, index, from, pos)
+    const slide = via !== undefined && from !== YARD && pos !== YARD
+    const pts = pathPoints(color, index, from, slide ? via : pos)
     const captured = pos === YARD
     const left: string[] = []
     const top: string[] = []
     const scale: number[] = []
+    const times: number[] = []
+    const key = (x: number, y: number, s: number, t: number) => {
+      left.push(pct(x))
+      top.push(pct(y))
+      scale.push(s)
+      times.push(t)
+    }
     pts.forEach((pt, i) => {
       if (i > 0) {
         // hop: lift the token between squares
         const a = pts[i - 1]
-        left.push(pct((a.x + pt.x) / 2))
-        top.push(pct((a.y + pt.y) / 2))
-        scale.push(calm ? 1 : captured ? 1.6 : 1.3)
+        key((a.x + pt.x) / 2, (a.y + pt.y) / 2, calm ? 1 : captured ? 1.6 : 1.3, (i - 0.5) * STEP)
       }
-      left.push(pct(pt.x))
-      top.push(pct(pt.y))
-      scale.push(1)
+      key(pt.x, pt.y, 1, i * STEP)
     })
+    let duration = (pts.length - 1) * STEP
+    if (slide) {
+      // Rest on the tail, then glide along the arrow without hopping, swelling a little on the way.
+      const glide = slidePoints(color, via, index)
+      const start = duration + SLIDE_PAUSE
+      key(glide[0].x, glide[0].y, 1, start) // hold on the tail until the glide starts
+      glide.slice(1).forEach((pt, i, all) => key(pt.x, pt.y, calm || i === all.length - 1 ? 1 : 1.25, start + ((i + 1) / all.length) * SLIDE))
+      duration = start + SLIDE
+    }
     // Hold the old spot until the animation (and any capture delay) starts.
     scope.current.style.left = left[0]
     scope.current.style.top = top[0]
     animate(
       scope.current,
       { left, top, scale },
-      { duration: captured ? CAPTURE_FLIGHT : (pts.length - 1) * STEP, delay: captured ? delay : 0, ease: 'easeInOut' },
+      captured
+        ? { duration: CAPTURE_FLIGHT, delay, ease: 'easeInOut' }
+        : { duration, times: times.map((t) => t / duration), ease: 'easeInOut' },
     )
   }, [pos]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -111,7 +136,8 @@ type BoardProps = { state: GameState; movable: number[]; onPick: (token: number)
 
 /**
  * Ghost tokens on the squares each movable token would land on, so the player can choose knowingly.
- * A glove marks a move that captures. Tapping a ghost makes that move too.
+ * A glove marks a move that captures. Tapping a ghost makes that move too; ghosts sit above tokens,
+ * so a ghost landing on another movable token still gets the tap.
  */
 function LandingMarkers({ state, movable, onPick }: Omit<BoardProps, 'dice'>) {
   const color = state.players[state.turn].color
@@ -128,7 +154,7 @@ function LandingMarkers({ state, movable, onPick }: Omit<BoardProps, 'dice'>) {
         type="button"
         onClick={() => onPick(token)}
         aria-label={`Move ${PALETTE[color].label} token ${token + 1} here${captures ? ' and capture' : ''}`}
-        className="absolute z-[35] aspect-square w-[calc(100%/15)]"
+        className="absolute z-[45] aspect-square w-[calc(100%/15)]"
         style={{ left: pct(p.x), top: pct(p.y) }}
         initial={{ opacity: 0, scale: 0.4 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -209,6 +235,7 @@ export function Board({ state, movable, onPick }: BoardProps) {
             stack={{ i: g.indexOf(`${t.color}${t.index}`), n: g.length }}
             movable={t.color === turnColor && movable.includes(t.index)}
             delay={captureDelay}
+            via={m && m.color === t.color && m.token === t.index && m.to === t.pos ? m.via : undefined}
             onPick={() => onPick(t.index)}
           />
         )

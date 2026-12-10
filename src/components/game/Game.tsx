@@ -1,18 +1,19 @@
-import { ChampionIcon, DiceIcon, Home01Icon, PauseIcon, PlayIcon, Refresh01Icon } from '@hugeicons/core-free-icons'
+import { CrownIcon, DiceIcon, Home01Icon, PauseIcon, PlayIcon, Refresh01Icon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { Avatar } from '#/art/Avatar'
-import { PALETTE } from '#/art/palette'
+import { GOLD, PALETTE } from '#/art/palette'
 import { Button } from '#/components/ui/button'
 import { cn } from 'cn'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '#/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '#/components/ui/dialog'
 import { sfx } from '#/art/sounds'
-import { COLORS, FINISH, YARD, type Color } from '#/game/board'
-import { legalMoves, move, newGame, roll, timeOut, type GameState } from '#/game/engine'
+import { COLORS, FINISH, type Color } from '#/game/board'
+import { chooseDie, legalMoves, move, newGame, roll, timeOut, usableDice, type GameState } from '#/game/engine'
 import { useRules } from '#/game/settings'
-import { Board, STEP, moveDuration } from './Board'
+import { Board, STEP, moveDuration, slideStart, walkSteps } from './Board'
 import { Dice } from './Dice'
+import { DiceFace } from '#/art/DiceFace'
 import { HowToPlay } from './HowToPlay'
 import { PlayerPanel } from './PlayerPanel'
 import { Tour, tourPending } from './Tour'
@@ -57,7 +58,10 @@ export function Game({ state, onChange, onExit }: Props) {
       const value = 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 6)
       const next = roll(state, value)
       setRolling(false)
-      if (value === 6 && next.turn === state.turn) sfx.six()
+      if (value === 6 && next.turn === state.turn) {
+        sfx.six()
+        showBonus({ id: next.seq, color: current.color, reason: 'You rolled a 6' }, 0)
+      }
       if (next.turn !== state.turn) {
         sfx.noMove()
         wait(PAUSE_MS) // let everyone see the roll before the turn passes
@@ -70,9 +74,11 @@ export function Game({ state, onChange, onExit }: Props) {
     if (busy || rolling || halted || !legalMoves(state).includes(token)) return
     const next = move(state, token)
     const m = next.lastMove!
-    const steps = m.from === YARD ? 1 : m.to - m.from
-    const arrive = steps * STEP
+    const steps = walkSteps(m)
+    const slide = slideStart(m)
+    const arrive = moveDuration({ ...m, captured: [] })
     sfx.walk(steps, STEP)
+    if (slide !== null) sfx.slide(slide, arrive - slide)
     if (m.captured.length) sfx.capture(arrive)
     if (next.phase === 'over') sfx.win(arrive)
     else if (m.to === FINISH) sfx.home(arrive)
@@ -86,7 +92,7 @@ export function Game({ state, onChange, onExit }: Props) {
           ? 'A token made it home'
           : m.shortcut
             ? 'Arrow shortcut!'
-            : 'You rolled a 6'
+            : 'Bonus roll'
       showBonus({ id: next.seq, color: current.color, reason }, done)
     }
     onChange(next)
@@ -108,7 +114,8 @@ export function Game({ state, onChange, onExit }: Props) {
     if (busy || rolling || halted || state.phase !== 'move') return
     const moves = legalMoves(state)
     const spots = new Set(moves.map((i) => state.tokens[current.color][i]))
-    if (spots.size !== 1) return
+    // With different dice banked the player chooses the order, so don't move for them.
+    if (spots.size !== 1 || new Set(state.bank).size > 1) return
     const id = setTimeout(() => pick(moves[0]), 450)
     return () => clearTimeout(id)
   }, [state.seq, busy, rolling, halted]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -175,11 +182,47 @@ export function Game({ state, onChange, onExit }: Props) {
   /** Top row: the two top yards; bottom row: the two bottom yards, each on its own side of the board. */
   const rows: Color[][] = [[COLORS[0], COLORS[1]], [COLORS[3], COLORS[2]]]
 
-  const hint = rolling ? 'Rolling…' : state.phase === 'roll' ? 'Tap the dice' : state.phase === 'move' ? 'Pick a token' : ''
+  const bank = state.phase === 'over' ? [] : (state.bank ?? [])
+  const usable = rolling || busy || halted ? [] : usableDice(state)
+  const hint = rolling
+    ? 'Rolling…'
+    : state.phase === 'roll'
+      ? bank.length ? 'Roll again' : 'Tap the dice'
+      : state.phase === 'move'
+        ? usable.length > 1 ? 'Pick dice & token' : 'Pick a token'
+        : ''
+
+  /** Dice rolled but not used yet; in the move phase tap one to move with it. */
+  let chose = false
+  const banked = bank.length > 0 && (
+    <div className="mt-0.5 flex gap-1" role="group" aria-label="Your dice">
+      {bank.map((d, i) => {
+        const selected = !chose && state.phase === 'move' && d === state.dice
+        if (selected) chose = true
+        const can = usable.includes(d) && !selected
+        return (
+          <motion.button
+            key={i}
+            type="button"
+            disabled={!can}
+            onClick={() => onChange(chooseDie(state, d))}
+            aria-label={selected ? `Moving with the ${d}` : `Use the ${d}`}
+            aria-pressed={selected}
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            className={cn('size-6 rounded-md disabled:cursor-default', state.phase === 'move' && !selected && !usable.includes(d) && 'opacity-40')}
+            style={selected ? { outline: `3px solid ${PALETTE[current.color].base}`, outlineOffset: 1 } : undefined}
+          >
+            <DiceFace value={d} />
+          </motion.button>
+        )
+      })}
+    </div>
+  )
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[860px] flex-col gap-3 px-3 py-3">
-      <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[860px] flex-col gap-3 px-1 py-3 sm:px-3">
+      <header className="grid grid-cols-[auto_1fr_auto] items-center gap-2 px-2 sm:px-0">
         <Button data-tour="pause" variant="chunky" size="round" onClick={() => setPaused(true)} aria-label="Pause game">
           <HugeiconsIcon icon={PauseIcon} />
         </Button>
@@ -194,7 +237,7 @@ export function Game({ state, onChange, onExit }: Props) {
         {/* Board as big as the screen allows: full width on phones, capped by height on wide screens. */}
         <div className="mx-auto flex w-full max-w-[calc(100dvh-14rem)] flex-col gap-2">
           {rows.map((row, r) => (
-            <div key={r} className={cn('grid grid-cols-2 gap-2 px-1', r === 1 && 'order-last')}>
+            <div key={r} className={cn('grid grid-cols-2 gap-2 px-2 sm:px-1', r === 1 && 'order-last')}>
               {row.map((c, k) => {
                 const seat = state.players.findIndex((p) => p.color === c)
                 if (seat < 0) return <div key={c} className="h-12" />
@@ -210,6 +253,7 @@ export function Game({ state, onChange, onExit }: Props) {
                     side={k === 0 ? 'left' : 'right'}
                     dice={isTurn ? dice : null}
                     hint={hint}
+                    bank={isTurn ? banked : null}
                     clock={started ? left / TURN_SECONDS : null}
                   />
                 )
@@ -308,46 +352,160 @@ function PauseDialog({ open, onResume, onRestart, onExit }: PauseProps) {
   )
 }
 
+const PLACE = ['1st', '2nd', '3rd', '4th']
+const STAR = 'M12 1.5l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.6l-6.4 3.5 1.4-7.1-5.3-5 7.2-.9z'
+
+/** Gold star with a soft highlight, for the three stars over the winner ribbon. */
+function GoldStar({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <path d={STAR} fill="#f7c545" stroke="#c98c12" strokeWidth="1.4" strokeLinejoin="round" />
+      <path d="M12 5.2l1.9 4 3.9.5" fill="none" stroke="#fff3c4" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 function WinnerDialog({ state, onAgain, onExit }: { state: GameState; onAgain: () => void; onExit: () => void }) {
   const open = state.phase === 'over'
+  const [copied, setCopied] = useState(false)
+  if (!open) return <Dialog open={false} />
+  const seat = (c: Color) => state.players.findIndex((p) => p.color === c) + 1
   const name = (c: Color) => state.players.find((p) => p.color === c)?.name ?? c
+  const [first, ...rest] = state.winners
+  const w = PALETTE[first]
+
+  const share = async () => {
+    const text = `${name(first)} just won a game of Ludo Mela!`
+    const url = location.origin
+    try {
+      if (navigator.share) return void (await navigator.share({ title: 'Ludo Mela', text, url }))
+      await navigator.clipboard.writeText(`${text} ${url}`)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {} // the player closed the share sheet
+  }
+
   return (
-    <Dialog open={open}>
-      <DialogContent className="game-panel max-w-[calc(100%-1.5rem)] overflow-hidden rounded-[1.75rem] border-[3px] border-[#f0e3cc] sm:max-w-sm" showCloseButton={false}>
-        {open && <Confetti />}
-        <DialogHeader className="items-center text-center">
-          <motion.div initial={{ scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', delay: 0.2 }}>
-            <HugeiconsIcon icon={ChampionIcon} size={56} className="text-gold" />
-          </motion.div>
-          <DialogTitle className="font-display text-2xl">{open && `${name(state.winners[0])} wins!`}</DialogTitle>
-          <DialogDescription>Final standings</DialogDescription>
-        </DialogHeader>
-        <ol className="space-y-2">
-          {state.winners.map((c, i) => (
-            <motion.li
-              key={c}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.3 + i * 0.12 }}
-              className="flex items-center gap-3 rounded-2xl border-2 border-white/60 px-3 py-2 shadow-[0_3px_0_rgba(46,31,22,0.08)]"
-              style={{ background: PALETTE[c].light }}
+    <Dialog open>
+      <DialogContent
+        className="game-panel max-w-[calc(100%-1.5rem)] overflow-visible rounded-[1.75rem] border-[3px] border-[#f0e3cc] px-5 pt-14 pb-5 sm:max-w-sm"
+        showCloseButton={false}
+      >
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[1.6rem]">
+          <Confetti />
+        </div>
+
+        {/* Three stars, then the ribbon in the winner's color. */}
+        <div className="pointer-events-none absolute inset-x-0 -top-[4.6rem] flex items-end justify-center">
+          {[0, 1, 2].map((i) => (
+            <motion.div
+              key={i}
+              initial={{ scale: 0, rotate: -40, y: 20 }}
+              animate={{ scale: 1, rotate: i === 1 ? 0 : i === 0 ? -14 : 14, y: i === 1 ? 0 : 10 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 13, delay: 0.25 + i * 0.18 }}
             >
-              <span className="w-5 font-display text-lg">{i + 1}</span>
-              <span className="size-8">
-                <Avatar color={c} seat={state.players.findIndex((p) => p.color === c) + 1} />
-              </span>
-              <span className="font-semibold">{name(c)}</span>
-            </motion.li>
+              <GoldStar className={cn('drop-shadow-[0_4px_4px_rgba(120,70,0,0.35)]', i === 1 ? 'size-20' : 'size-14')} />
+            </motion.div>
           ))}
-        </ol>
-        <DialogFooter className="gap-2 sm:justify-center">
-          <Button variant="chunky" size="lg" className="h-12" onClick={onExit}>
-            Home
+        </div>
+        <motion.div
+          className="absolute inset-x-[-0.9rem] top-2 z-10"
+          initial={{ scaleX: 0.3, opacity: 0 }}
+          animate={{ scaleX: 1, opacity: 1 }}
+          transition={{ type: 'spring', stiffness: 300, damping: 20, delay: 0.1 }}
+        >
+          <div className="relative rounded-xl px-4 py-1.5 text-center shadow-[0_5px_0_rgba(0,0,0,0.18)]" style={{ background: w.base, color: w.ink }}>
+            {/* folded ribbon ends */}
+            <span className="absolute -bottom-2.5 left-0 h-2.5 w-3.5 [clip-path:polygon(0_0,100%_0,100%_100%)]" style={{ background: w.dark }} />
+            <span className="absolute right-0 -bottom-2.5 h-2.5 w-3.5 [clip-path:polygon(0_0,100%_0,0_100%)]" style={{ background: w.dark }} />
+            <DialogTitle className="font-display text-3xl leading-tight tracking-wide uppercase [text-shadow:0_2px_0_rgba(0,0,0,0.2)]">
+              Winner!
+            </DialogTitle>
+            <DialogDescription className="font-display text-base leading-tight" style={{ color: first === 'yellow' ? w.dark : '#ffe9a8' }}>
+              Well played
+            </DialogDescription>
+          </div>
+        </motion.div>
+
+        {/* The winner, in the spotlight. */}
+        <motion.div
+          className="relative mt-8 overflow-hidden rounded-2xl border-2 border-white px-4 pt-7 pb-4 text-center"
+          style={{ background: `radial-gradient(circle at 50% 35%, #fffdf8 0%, ${w.light} 70%)` }}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.35 }}
+        >
+          {[[12, 20], [84, 16], [20, 70], [80, 64], [50, 88], [30, 40], [70, 38]].map(([x, y], i) => (
+            <motion.svg
+              key={i}
+              viewBox="0 0 24 24"
+              className="absolute size-3"
+              style={{ left: `${x}%`, top: `${y}%` }}
+              animate={{ opacity: [0.2, 1, 0.2], scale: [0.7, 1.1, 0.7] }}
+              transition={{ duration: 1.6, repeat: Infinity, delay: i * 0.23 }}
+              aria-hidden
+            >
+              <path d={STAR} fill={i % 2 ? GOLD : w.base} />
+            </motion.svg>
+          ))}
+          <div className="relative mx-auto w-fit">
+            <motion.div
+              className="absolute -top-7 left-1/2 -translate-x-1/2 text-[#e8a92a] drop-shadow-[0_2px_0_#b07a12]"
+              initial={{ y: -30, rotate: -25, opacity: 0 }}
+              animate={{ y: 0, rotate: -8, opacity: 1 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 12, delay: 0.7 }}
+            >
+              <HugeiconsIcon icon={CrownIcon} size={40} strokeWidth={2.2} />
+            </motion.div>
+            <div className="size-24 rounded-full p-1 shadow-[0_4px_0_rgba(46,31,22,0.15)]" style={{ background: `conic-gradient(${GOLD}, #f7d77a, ${GOLD})` }}>
+              <div className="size-full rounded-full bg-white p-0.5">
+                <Avatar color={first} seat={seat(first)} />
+              </div>
+            </div>
+            <span className="absolute -right-6 top-2 rounded-full px-2 font-display text-lg text-white shadow-[0_2px_0_#b07a12]" style={{ background: GOLD }}>
+              1st
+            </span>
+          </div>
+          <div className="mt-2 truncate font-display text-2xl" style={{ color: w.dark }}>
+            {name(first)}
+          </div>
+        </motion.div>
+
+        {/* Everyone else, in finishing order. */}
+        {rest.length > 0 && (
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${rest.length}, minmax(0, 1fr))` }}>
+            {rest.map((c, i) => (
+              <motion.div
+                key={c}
+                className="flex min-w-0 flex-col items-center gap-1 text-center"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.9 + i * 0.12 }}
+              >
+                <span className="font-display text-sm text-muted-foreground">{PLACE[i + 1]}</span>
+                <span className="size-12 rounded-full bg-white p-0.5 shadow-[0_3px_0_#e0caa5]" style={{ boxShadow: `0 0 0 3px ${PALETTE[c].base}, 0 4px 0 #e0caa5` }}>
+                  <Avatar color={c} seat={seat(c)} />
+                </span>
+                <span className="w-full truncate text-sm font-bold" style={{ color: PALETTE[c].dark }}>
+                  {name(c)}
+                </span>
+              </motion.div>
+            ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-[auto_auto_1fr] gap-3">
+          <Button variant="chunky" size="round" className="size-12" onClick={share} aria-label={copied ? 'Link copied' : 'Share the result'}>
+            <HugeiconsIcon icon={copied ? Tick02Icon : Share08Icon} />
           </Button>
-          <Button variant="play" size="lg" className="h-12 text-lg" onClick={onAgain}>
-            Play again
+          <Button variant="chunky" size="round" className="size-12" onClick={onExit} aria-label="Home">
+            <HugeiconsIcon icon={Home01Icon} />
           </Button>
-        </DialogFooter>
+          <Button variant="play" size="lg" className="h-12 text-lg" onClick={onAgain} autoFocus>
+            <HugeiconsIcon icon={Refresh01Icon} /> Play again
+          </Button>
+        </div>
+        <p className="sr-only" aria-live="polite">{copied ? 'Link copied' : ''}</p>
       </DialogContent>
     </Dialog>
   )

@@ -213,6 +213,14 @@ export const sfx = {
       ;[C5, E5, G5, C6].forEach((f, i) => tone(f, at + i * 0.065, 0.16, { gain: 0.11 }))
       tone(G6, at + 0.28, 0.35, { type: 'sine', gain: 0.06 })
     }),
+  /** Arrow shortcut: a rising "whoosh" while the token glides, and a twinkle as it lands. */
+  slide: (at: number, dur: number) =>
+    play(() => {
+      tone(380, at, dur, { type: 'sine', gain: 0.09, slideTo: 1500, vibrato: [14, 18], attack: 0.04 })
+      tone(190, at, dur, { type: 'triangle', gain: 0.05, slideTo: 750, lowpass: 1400, attack: 0.04 })
+      tone(E6, at + dur, 0.12, { type: 'sine', gain: 0.06 })
+      tone(G6, at + dur + 0.07, 0.2, { type: 'sine', gain: 0.05 })
+    }),
   /** No moves: a playful "wah-wah" (two sagging trombone-ish notes). */
   noMove: () =>
     play(() => {
@@ -248,6 +256,7 @@ export const SOUND_LIST: { label: string; play: () => void }[] = [
   { label: 'Rolled a 6', play: sfx.six },
   { label: 'Token steps', play: () => sfx.walk(4, 0.17) },
   { label: 'Capture', play: () => sfx.capture(0) },
+  { label: 'Arrow shortcut', play: () => sfx.slide(0, 0.5) },
   { label: 'Token home', play: () => sfx.home(0) },
   { label: 'No moves', play: sfx.noMove },
   { label: 'Your turn', play: sfx.turn },

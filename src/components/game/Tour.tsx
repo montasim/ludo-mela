@@ -41,7 +41,7 @@ function steps(color: Color, arrows: boolean): Step[] {
   const [br, bc] = TRACK[5]
   return [
     { title: 'Roll the dice', text: 'The dice sits next to whoever’s turn it is. Tap it to roll.', target: () => element('dice') },
-    { title: 'Leave your yard', text: 'Roll a 6 to bring a token out. A 6 also gives you another roll.', target: () => cells(yr, yc, 6, 6) },
+    { title: 'Leave your yard', text: 'Roll a 6 to bring a token out. A 6 also rolls again, then you move with each dice.', target: () => cells(yr, yc, 6, 6) },
     { title: 'Stars are safe', text: 'Nobody can capture a token standing on a star or a start square.', target: () => cells(sr, sc) },
     ...(arrows
       ? [{ title: 'Arrow shortcuts', text: 'Land exactly on an arrow’s tail to jump to its head, then roll again.', target: () => cells(Math.min(ar, br), Math.min(ac, bc), Math.abs(ar - br) + 1, Math.abs(ac - bc) + 1) }]

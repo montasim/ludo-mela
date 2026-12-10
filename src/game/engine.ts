@@ -12,6 +12,8 @@ export type LastMove = {
   captured: { color: Color; token: number; from: number }[]
   /** Set when the token landed on an arrow's tail and slid to `to`. */
   shortcut?: boolean
+  /** With a shortcut: the arrow's tail, where the token stopped walking before it slid. */
+  via?: number
 }
 
 /** Optional rules, chosen in Settings. */
@@ -21,7 +23,12 @@ export type GameState = {
   players: Player[]
   tokens: Record<Color, number[]>
   turn: number
+  /** The die being moved with now, or the last one rolled. */
   dice: number | null
+  /** Rolled dice not used yet. A 6 rolls again at once; the moves come when the rolling is done. */
+  bank?: number[]
+  /** Extra rolls earned by captures, arrow shortcuts and tokens reaching home, taken once the bank is used up. */
+  bonus?: number
   phase: 'roll' | 'move' | 'over'
   sixes: number
   /** Colors in the order they finished. */
@@ -41,6 +48,8 @@ export function newGame(players: Player[], rules: Rules = { arrows: false }): Ga
     tokens: Object.fromEntries(COLORS.map((c) => [c, [YARD, YARD, YARD, YARD]])) as GameState['tokens'],
     turn: 0,
     dice: null,
+    bank: [],
+    bonus: 0,
     phase: 'roll',
     sixes: 0,
     winners: [],
@@ -58,27 +67,49 @@ function canMove(pos: number, dice: number) {
   return pos + dice <= FINISH // exact roll needed to finish
 }
 
+const movesWith = (s: GameState, dice: number) => s.tokens[currentColor(s)].flatMap((pos, i) => (canMove(pos, dice) ? [i] : []))
+
 export function legalMoves(s: GameState): number[] {
   if (s.phase !== 'move' || s.dice === null) return []
-  const dice = s.dice
-  return s.tokens[currentColor(s)].flatMap((pos, i) => (canMove(pos, dice) ? [i] : []))
+  return movesWith(s, s.dice)
+}
+
+/** Banked dice that can move a token right now (another may become usable after a move). */
+export function usableDice(s: GameState): number[] {
+  return s.phase === 'move' ? (s.bank ?? []).filter((d) => movesWith(s, d).length) : []
+}
+
+/** Pick which banked die to move with next. */
+export function chooseDie(s: GameState, dice: number): GameState {
+  if (!usableDice(s).includes(dice)) throw new Error('That die cannot move')
+  return { ...s, dice, seq: s.seq + 1 }
 }
 
 function passTurn(s: GameState, notice: string | null): GameState {
   let turn = s.turn
   do turn = (turn + 1) % s.players.length
   while (s.winners.includes(s.players[turn].color))
-  return { ...s, turn, phase: 'roll', sixes: 0, notice }
+  return { ...s, turn, phase: 'roll', sixes: 0, bank: [], bonus: 0, notice }
+}
+
+/** Move with the next usable banked die; when none is left, take an earned roll or pass the turn. */
+function nextDie(s: GameState): GameState {
+  const dice = (s.bank ?? []).find((d) => movesWith(s, d).length)
+  if (dice !== undefined) return { ...s, dice, phase: 'move' }
+  if (s.bonus) return { ...s, bank: [], bonus: s.bonus - 1, sixes: 0, phase: 'roll' }
+  return passTurn({ ...s, bank: [] }, null)
 }
 
 export function roll(prev: GameState, value: number): GameState {
   if (prev.phase !== 'roll') throw new Error('Not time to roll')
   if (!Number.isInteger(value) || value < 1 || value > 6) throw new Error('Dice must be 1–6')
   const name = prev.players[prev.turn].name
-  const s: GameState = { ...prev, dice: value, sixes: value === 6 ? prev.sixes + 1 : 0, lastMove: null, notice: null, seq: prev.seq + 1 }
+  const bank = [...(prev.bank ?? []), value]
+  const s: GameState = { ...prev, dice: value, bank, sixes: value === 6 ? prev.sixes + 1 : 0, lastMove: null, notice: null, seq: prev.seq + 1 }
   if (s.sixes === 3) return passTurn(s, `Three 6s in a row — ${name} loses the turn`)
-  const next: GameState = { ...s, phase: 'move' }
-  return legalMoves(next).length ? next : passTurn(s, `${name} has no moves`)
+  if (value === 6) return s // roll again; the moves come after
+  const next = nextDie(s)
+  return next.turn !== prev.turn ? { ...next, notice: `${name} has no moves` } : next
 }
 
 /** What a move would do, without making it: where the token lands and whether it captures. */
@@ -94,6 +125,7 @@ export function move(prev: GameState, token: number): GameState {
   const tokens = structuredClone(prev.tokens)
   const from = tokens[color][token]
   let to = from === YARD ? 0 : from + dice
+  const landed = to
   const jump = prev.rules?.arrows ? arrowJump(color, to) : null
   if (jump !== null) to = jump
   tokens[color][token] = to
@@ -113,7 +145,12 @@ export function move(prev: GameState, token: number): GameState {
   }
 
   const name = prev.players[prev.turn].name
-  let s: GameState = { ...prev, tokens, lastMove: { color, token, from, to, captured, shortcut: jump !== null }, notice: null, seq: prev.seq + 1 }
+  // Games saved before the bank existed hold just the one die.
+  const bank = [...(prev.bank ?? [dice])]
+  bank.splice(bank.indexOf(dice), 1)
+  // A capture, an arrow shortcut or a token reaching home earns another roll.
+  const bonus = (prev.bonus ?? 0) + (captured.length || jump !== null || to === FINISH ? 1 : 0)
+  const s: GameState = { ...prev, tokens, bank, bonus, lastMove: { color, token, from, to, captured, shortcut: jump !== null, ...(jump !== null && { via: landed }) }, notice: null, seq: prev.seq + 1 }
 
   if (tokens[color].every((p) => p === FINISH)) {
     const winners = [...s.winners, color]
@@ -121,12 +158,7 @@ export function move(prev: GameState, token: number): GameState {
     if (left.length === 1) return { ...s, winners: [...winners, left[0].color], phase: 'over', notice: `${name} finished! Game over` }
     return passTurn({ ...s, winners }, `${name} finished in place ${winners.length}!`)
   }
-
-  // Bonus roll for a 6, a capture, an arrow shortcut, or bringing a token home.
-  if (dice === 6 || captured.length || jump !== null || to === FINISH) {
-    return { ...s, phase: 'roll' }
-  }
-  return passTurn(s, null)
+  return nextDie(s)
 }
 
 /** The player took too long to roll or move: the turn goes to the next player. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FINISH, HOME_COLUMN, SAFE, TRACK, YARD, tokenPoint } from './board'
-import { legalMoves, move, newGame, previewMove, roll, timeOut, type GameState } from './engine'
+import { COLORS, CORNER_TAILS, FINISH, HOME_COLUMN, SAFE, START, TRACK, UTURN_TAIL, YARD, arrowJump, slidePoints, tokenPoint } from './board'
+import { chooseDie, legalMoves, move, newGame, previewMove, roll, timeOut, usableDice, type GameState } from './engine'
 
 const two = () => newGame([{ color: 'red', name: 'A' }, { color: 'yellow', name: 'B' }])
 const withTokens = (s: GameState, t: Partial<GameState['tokens']>): GameState => ({ ...s, tokens: { ...s.tokens, ...t } })
@@ -32,10 +32,41 @@ describe('rules', () => {
     expect(s.turn).toBe(1)
     expect(s.notice).toMatch(/no moves/)
     const six = roll(two(), 6)
-    expect(legalMoves(six)).toEqual([0, 1, 2, 3])
-    const out = move(six, 0)
+    expect(six.phase).toBe('roll') // a 6 rolls again before anything moves
+    expect(six.bank).toEqual([6])
+    const both = roll(six, 2)
+    expect(both.phase).toBe('move')
+    expect(both.dice).toBe(6)
+    expect(legalMoves(both)).toEqual([0, 1, 2, 3])
+    const out = move(both, 0)
     expect(out.tokens.red[0]).toBe(0)
-    expect(out.turn).toBe(0) // bonus roll after a 6
+    expect(out.dice).toBe(2) // now the 2, which only the new token can use
+    expect(legalMoves(out)).toEqual([0])
+    const done = move(out, 0)
+    expect(done.tokens.red[0]).toBe(2)
+    expect(done.turn).toBe(1)
+  })
+
+  it('lets the player pick which banked die to use', () => {
+    const s = roll(roll(withTokens(two(), { red: [10, YARD, YARD, YARD] }), 6), 3)
+    expect(usableDice(s)).toEqual([6, 3])
+    const three = chooseDie(s, 3)
+    expect(legalMoves(three)).toEqual([0])
+    const moved = move(three, 0)
+    expect(moved.tokens.red[0]).toBe(13)
+    expect(moved.dice).toBe(6)
+    expect(() => chooseDie(moved, 3)).toThrow()
+  })
+
+  it('takes an earned roll once the banked dice are used', () => {
+    // red at 2 rolls 6 then 3: the 3 captures yellow on shared cell 5; the 6 is still to come
+    const s = roll(roll(withTokens(two(), { red: [2, YARD, YARD, YARD], yellow: [31, YARD, YARD, YARD] }), 6), 3)
+    const hit = move(chooseDie(s, 3), 0)
+    expect(hit.tokens.yellow[0]).toBe(YARD)
+    expect(hit.phase).toBe('move') // the 6 first
+    const after = move(hit, 0)
+    expect(after.phase).toBe('roll')
+    expect(after.turn).toBe(0)
   })
 
   it('captures on normal squares, gives a bonus roll, but not on safe squares', () => {
@@ -66,11 +97,10 @@ describe('rules', () => {
 
   it('loses the turn on three 6s', () => {
     let s = withTokens(two(), { red: [10, YARD, YARD, YARD] })
-    s = move(roll(s, 6), 0)
-    s = move(roll(s, 6), 0)
-    s = roll(s, 6)
+    s = roll(roll(roll(s, 6), 6), 6)
     expect(s.turn).toBe(1)
-    expect(s.tokens.red[0]).toBe(22)
+    expect(s.tokens.red[0]).toBe(10) // the banked 6s are lost too
+    expect(s.bank).toEqual([])
   })
 
   it('ends the game when only one player is left', () => {
@@ -106,6 +136,20 @@ describe('arrow shortcuts', () => {
     // yellow's square 22 is red's rounded-arrow tail; yellow just stops there
     const s = roll({ ...withTokens(arrows(true), { yellow: [20, YARD, YARD, YARD] }), turn: 1 }, 2)
     expect(move(s, 0).tokens.yellow[0]).toBe(22)
+  })
+
+  it('records the tail and glides from it to the head, for every color and arrow', () => {
+    const s = roll(withTokens(arrows(true), { red: [45, YARD, YARD, YARD] }), 3)
+    expect(move(s, 0).lastMove).toMatchObject({ via: UTURN_TAIL, to: 51 })
+    for (const c of COLORS) {
+      const tails = [UTURN_TAIL, ...[...CORNER_TAILS].map((cell) => (cell - START[c] + 52) % 52)]
+      for (const via of tails) {
+        const to = arrowJump(c, via)!
+        const pts = slidePoints(c, via, 0)
+        expect(pts[0]).toEqual(tokenPoint(c, via, 0))
+        expect(pts.at(-1)).toEqual(tokenPoint(c, to, 0))
+      }
+    }
   })
 
   it('does nothing when switched off', () => {

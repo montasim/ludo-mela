@@ -18,12 +18,14 @@ type Props = {
   side: 'left' | 'right'
   dice: ReactNode
   hint: string
+  /** Rolled dice waiting to be used, under the hint. */
+  bank?: ReactNode
   /** Share of the turn clock left, 0–1; null before the first roll. */
   clock: number | null
 }
 
 /** A player above or below the board: avatar with the turn clock as a ring, name, and the dice on their turn. */
-export function PlayerPanel({ color, name, seat, place, isTurn, side, dice, hint, clock }: Props) {
+export function PlayerPanel({ color, name, seat, place, isTurn, side, dice, hint, bank, clock }: Props) {
   const p = PALETTE[color]
   const low = clock !== null && clock <= 0.25
   const ring = isTurn ? (low ? '#d93f4c' : p.base) : '#e7d8bf'
@@ -59,7 +61,8 @@ export function PlayerPanel({ color, name, seat, place, isTurn, side, dice, hint
           {name}
           {place && <span className="ml-1 rounded-full px-1.5 py-px text-xs text-white" style={{ background: p.base }}>{ORDINAL[place]}</span>}
         </div>
-        {isTurn && hint && <div className="truncate text-xs font-semibold text-muted-foreground">{hint}</div>}
+        {isTurn && hint && <div className="text-xs leading-tight font-semibold text-muted-foreground">{hint}</div>}
+        {isTurn && bank && <div className={cn(side === 'right' && 'flex justify-end')}>{bank}</div>}
       </div>
     </div>
   )

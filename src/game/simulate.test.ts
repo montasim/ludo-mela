@@ -1,7 +1,7 @@
 // Plays many complete random games for every setup and checks every step against the rules.
 import { describe, expect, it } from 'vitest'
 import { CORNER_TAILS, FINISH, LAST_TRACK, SAFE, SEATS, UTURN_TAIL, YARD, trackIndex } from './board'
-import { legalMoves, move, newGame, roll, type GameState } from './engine'
+import { chooseDie, legalMoves, move, newGame, roll, usableDice, type GameState } from './engine'
 
 // Small seeded RNG so a failure can be replayed.
 function rng(seed: number) {
@@ -20,15 +20,31 @@ function playOut(count: 2 | 3 | 4, arrows: boolean, seed: number, stats: Stats) 
   for (let step = 0; step < 20000; step++) {
     if (s.phase === 'over') break
     expect(s.winners).not.toContain(s.players[s.turn].color)
-    const dice = 1 + Math.floor(rand() * 6)
-    const before = s
-    s = roll(s, dice)
-    if (s.notice?.startsWith('Three 6s')) stats.threeSixes++
-    if (s.phase !== 'move') {
-      // no move: turn passes to the next unfinished player
-      expect(s.turn).not.toBe(before.turn)
+    if (s.phase === 'roll') {
+      const value = 1 + Math.floor(rand() * 6)
+      const before = s
+      s = roll(s, value)
+      if (s.notice?.startsWith('Three 6s')) {
+        stats.threeSixes++
+        expect(s.turn).not.toBe(before.turn)
+      } else if (value === 6) {
+        // a 6 is banked and the same player rolls again
+        expect(s.phase).toBe('roll')
+        expect(s.turn).toBe(before.turn)
+        expect(s.bank).toEqual([...(before.bank ?? []), 6])
+      } else if (s.phase === 'roll') {
+        // nothing in the bank can move: take another earned roll, or the turn passes on
+        if (before.bonus) expect([s.turn, s.bonus]).toEqual([before.turn, before.bonus - 1])
+        else expect(s.turn).not.toBe(before.turn)
+        expect(s.bank).toEqual([])
+      }
       continue
     }
+    // Sometimes use a different banked die first.
+    const usable = usableDice(s)
+    expect(usable).toContain(s.dice)
+    if (rand() < 0.5) s = chooseDie(s, usable[Math.floor(rand() * usable.length)])
+    const dice = s.dice!
     const legal = legalMoves(s)
     expect(legal.length).toBeGreaterThan(0)
     const color = s.players[s.turn].color
@@ -75,11 +91,13 @@ function playOut(count: 2 | 3 | 4, arrows: boolean, seed: number, stats: Stats) 
     } else if (done) {
       expect(next.winners).toContain(color)
       expect(next.turn).not.toBe(s.turn)
-    } else if (dice === 6 || m.captured.length > 0 || jumped || to === FINISH) {
-      expect(next.turn).toBe(s.turn)
-      expect(next.phase).toBe('roll')
     } else {
-      expect(next.turn).not.toBe(s.turn)
+      // the used die leaves the bank; earned rolls wait until it is empty
+      expect(next.bank).toHaveLength(next.turn === s.turn && next.phase === 'move' ? s.bank!.length - 1 : 0)
+      const earned = (s.bonus ?? 0) + (m.captured.length > 0 || jumped || to === FINISH ? 1 : 0)
+      if (next.phase === 'move') expect(next.turn).toBe(s.turn)
+      else if (earned) expect([next.turn, next.bonus]).toEqual([s.turn, earned - 1])
+      else expect(next.turn).not.toBe(s.turn)
     }
     s = next
   }

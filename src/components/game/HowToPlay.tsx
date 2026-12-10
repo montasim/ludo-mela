@@ -48,7 +48,7 @@ const RULES: { art: ReactNode; title: string; text: string }[] = [
     title: 'Arrow shortcuts',
     text: 'Land exactly on the tail of an arrow and your token slides to its head, then you roll again. A rounded arrow only works for the color whose lane it leads into. You can switch this off on the home screen.',
   },
-  { art: <DiceFace value={3} />, title: 'Roll again', text: 'Rolling a 6, capturing, or bringing a token home earns another roll. But three 6s in a row and you lose your turn!' },
+  { art: <DiceFace value={3} />, title: 'Roll again', text: 'A 6 lets you roll again straight away; when you stop rolling, move with each of your dice. Capturing, an arrow shortcut, or bringing a token home earns another roll. But three 6s in a row and you lose your turn!' },
 ]
 
 /** "How to play" button that opens the illustrated rules as a game-style card. `compact` shows just the icon. */

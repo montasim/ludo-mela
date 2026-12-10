@@ -39,7 +39,7 @@ Requires Node 24.
 ## Rules
 
 - Roll a 6 to bring a token out.
-- A 6, a capture, an arrow shortcut, or bringing a token home earns another roll. Three 6s in a row lose the turn.
+- A 6 rolls again straight away; once the rolling stops, you move with each dice, in the order you pick. A capture, an arrow shortcut, or bringing a token home earns another roll. Three 6s in a row lose the turn and the banked dice.
 - Arrow shortcuts (switch on the home screen): land exactly on an arrow's tail to slide to its head. A rounded arrow takes its own color straight into the home lane.
 - Once the first dice is rolled, each roll and each move has 40 seconds; when time runs out the turn passes on. Pausing stops the clock, and the game is saved so it can be resumed later.
 - Landing on an opponent sends it back to its yard, except on start squares and stars (safe).
